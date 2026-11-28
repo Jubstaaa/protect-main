@@ -8,7 +8,7 @@ permissions:
 
 jobs:
     check:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@f4677f5a29993bfe38facdc282c50ddd1edc9936 # v1.7.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@fc838276e9a31bd2d7726ad0d2b1f6df8e62b1a8 # v2.4.0
         with:
             knip: false
             jscpd: false
