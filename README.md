@@ -4,6 +4,8 @@ Keep a branch ruleset in step with the checks your pull requests actually report
 
 Branch protection rots. You set it up once, then a workflow gets renamed, a job becomes a matrix, a repository is created and nobody remembers. This runs on a schedule and fixes all three.
 
+## Usage
+
 ```yaml
 name: Protect main
 
@@ -36,6 +38,52 @@ With no `repos`, it walks every repository it can reach — archived and forks
 excluded, private included — so a repository created tomorrow is protected
 without being named. Running as an App that means the installation's
 repositories, and as a personal access token the ones the account owns.
+
+### Inputs
+
+| Input                  | Default                        |                                                                                                                               |
+| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `token`                | —                              | a token with **administration: write** on the repositories. `GITHUB_TOKEN` cannot do this and reaches only its own repository |
+| `owner`                | the running repository's owner | the account that owns the repositories                                                                                        |
+| `repos`                | all                            | repository names, whitespace or comma separated                                                                               |
+| `apply`                | `false`                        | write the ruleset; left false it only reports what it would do                                                                |
+| `require-pull-request` | `true`                         | require a pull request on the default branch                                                                                  |
+| `ruleset-name`         | `protect-main`                 | the ruleset it creates and keeps updated                                                                                      |
+| `sample-pulls`         | `3`                            | how many merged pull requests a check must appear in to become required                                                       |
+
+It writes the same report to the job summary, and fails the job if any repository errored.
+
+### The token
+
+Rulesets are an administration-scope write, and `GITHUB_TOKEN` has neither that scope nor any reach outside its own repository. Use a **GitHub App** rather than a personal access token: a fine-grained token
+cannot gain an expiry once created, so it lives for ever, while an App mints one
+that lasts an hour and is revoked when the job ends.
+
+Install the App on the repositories you want covered — or on all of them, so new
+ones are included — with three repository permissions:
+
+| Permission                         | Why                                       |
+| ---------------------------------- | ----------------------------------------- |
+| **Administration: Read and write** | the ruleset itself                        |
+| **Pull requests: Read**            | finding the recently merged pull requests |
+| **Actions: Read**                  | reading the jobs those pull requests ran  |
+
+Granting only the first works on public repositories, because their pull
+requests are readable by anyone, and returns 403 on every private one.
+
+A personal access token with the same three permissions still works; it just
+never expires.
+
+Nothing else is needed; the token is the only credential, and it never leaves the runner.
+
+### From the command line
+
+```sh
+GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --all
+GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --apply my-repo other-repo
+```
+
+Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name` and `--sample-pulls` match the action's inputs.
 
 ## What it writes
 
@@ -85,52 +133,6 @@ private repository you own, to anyone who opens the run.
 
 Being careful about this does not make the workflow's own repository a safe
 place for anything else, so keep the token in a secret and the workflow minimal.
-
-## Inputs
-
-| Input                  | Default                        |                                                                                                                               |
-| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `token`                | —                              | a token with **administration: write** on the repositories. `GITHUB_TOKEN` cannot do this and reaches only its own repository |
-| `owner`                | the running repository's owner | the account that owns the repositories                                                                                        |
-| `repos`                | all                            | repository names, whitespace or comma separated                                                                               |
-| `apply`                | `false`                        | write the ruleset; left false it only reports what it would do                                                                |
-| `require-pull-request` | `true`                         | require a pull request on the default branch                                                                                  |
-| `ruleset-name`         | `protect-main`                 | the ruleset it creates and keeps updated                                                                                      |
-| `sample-pulls`         | `3`                            | how many merged pull requests a check must appear in to become required                                                       |
-
-It writes the same report to the job summary, and fails the job if any repository errored.
-
-## The token
-
-Rulesets are an administration-scope write, and `GITHUB_TOKEN` has neither that scope nor any reach outside its own repository. Use a **GitHub App** rather than a personal access token: a fine-grained token
-cannot gain an expiry once created, so it lives for ever, while an App mints one
-that lasts an hour and is revoked when the job ends.
-
-Install the App on the repositories you want covered — or on all of them, so new
-ones are included — with three repository permissions:
-
-| Permission                         | Why                                       |
-| ---------------------------------- | ----------------------------------------- |
-| **Administration: Read and write** | the ruleset itself                        |
-| **Pull requests: Read**            | finding the recently merged pull requests |
-| **Actions: Read**                  | reading the jobs those pull requests ran  |
-
-Granting only the first works on public repositories, because their pull
-requests are readable by anyone, and returns 403 on every private one.
-
-A personal access token with the same three permissions still works; it just
-never expires.
-
-Nothing else is needed; the token is the only credential, and it never leaves the runner.
-
-## From the command line
-
-```sh
-GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --all
-GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --apply my-repo other-repo
-```
-
-Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name` and `--sample-pulls` match the action's inputs.
 
 ## Releasing
 
