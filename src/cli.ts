@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util'
 
 import { createApi } from './api.js'
 import { run } from './protect.js'
+import { parseMergeMethods } from './settings.js'
 import { report } from './summary.js'
 
 const { positionals, values } = parseArgs({
@@ -9,6 +10,12 @@ const { positionals, values } = parseArgs({
     options: {
         'all': { type: 'boolean' },
         'apply': { type: 'boolean' },
+        'delete-merged-branches': { type: 'boolean' },
+        'merge-methods': { type: 'string' },
+        'min-topics': { type: 'string' },
+        'no-delete-branch-on-merge': { type: 'boolean' },
+        'no-fail-on-metadata': { type: 'boolean' },
+        'no-metadata': { type: 'boolean' },
         'no-pull-request': { type: 'boolean' },
         'owner': { type: 'string' },
         'ruleset-name': { type: 'string' },
@@ -30,7 +37,7 @@ if (!owner) {
 
 if (positionals.length === 0 && values.all !== true) {
     console.error(
-        'usage: protect-main [--apply] [--no-pull-request] --owner <account> (--all | <repo...>)'
+        'usage: protect-main [--apply] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)'
     )
     process.exit(1)
 }
@@ -38,11 +45,22 @@ if (positionals.length === 0 && values.all !== true) {
 const apply = values.apply === true
 const results = await run(createApi(token, owner), {
     apply,
+    deleteBranchOnMerge: values['no-delete-branch-on-merge'] !== true,
+    deleteMergedBranches: values['delete-merged-branches'] === true,
+    mergeMethods: parseMergeMethods(values['merge-methods'] ?? ''),
+    minTopics: Number(values['min-topics'] ?? '3'),
     name: values['ruleset-name'] ?? 'protect-main',
     repos: positionals,
+    requireMetadata: values['no-metadata'] !== true,
     requirePullRequest: values['no-pull-request'] !== true,
     samplePulls: Number(values['sample-pulls'] ?? '3'),
 })
 
 for (const line of report(results, apply)) console.log(line)
 if (results.some(result => result.error !== undefined)) process.exitCode = 1
+if (
+    values['no-fail-on-metadata'] !== true &&
+    results.some(result => result.violations.length > 0)
+) {
+    process.exitCode = 1
+}

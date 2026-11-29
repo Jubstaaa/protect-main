@@ -1,5 +1,5 @@
 name: Protect main
-description: Keep a branch ruleset in step with the checks your pull requests actually report, across every repository.
+description: Keep every repository in step with your account standard - branch ruleset, merge settings, metadata and stale branches.
 author: Jubstaaa
 
 inputs:
@@ -15,7 +15,7 @@ inputs:
         required: false
         default: ''
     apply:
-        description: Write the ruleset. Left false it only reports what it would do.
+        description: Write the ruleset, repository settings and branch deletions. Left false it only reports what it would do.
         required: false
         default: 'false'
     require-pull-request:
@@ -31,9 +31,36 @@ inputs:
         required: false
         default: '3'
 
+    delete-branch-on-merge:
+        description: Ensure the repository setting that deletes a branch after its pull request merges is on. Written when apply is true.
+        required: false
+        default: 'true'
+    merge-methods:
+        description: Allowed merge methods, a comma list of squash, merge and rebase. Written when apply is true. Squash commits use the pull request title and body.
+        required: false
+        default: squash
+    require-metadata:
+        description: Report repositories with a bad description, no homepage or too few topics. Never written.
+        required: false
+        default: 'true'
+    min-topics:
+        description: Fewest topics a repository needs when require-metadata is on.
+        required: false
+        default: '3'
+    fail-on-metadata:
+        description: Fail the run, after every repository is processed, when metadata violations were found.
+        required: false
+        default: 'true'
+    delete-merged-branches:
+        description: Delete branches whose latest pull request is merged or closed and that have no open pull request, when apply is true. Branches with unmerged commits are only reported.
+        required: false
+        default: 'false'
+
 outputs:
     report:
-        description: One line per repository, saying what was created or updated and with which required checks.
+        description: One line per repository, saying what was created or updated and with which required checks, plus lines for settings, metadata and branches.
+    metadata-violations:
+        description: How many metadata violations were found across all repositories.
 
 runs:
     using: node24

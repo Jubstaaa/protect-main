@@ -10,9 +10,9 @@ export function format(result: Result, apply: boolean): string {
 }
 
 export function report(results: Result[], apply: boolean): string[] {
-    const lines = results
-        .filter(result => !result.private)
-        .map(result => format(result, apply))
+    const lines = results.flatMap(result =>
+        result.private ? [] : [format(result, apply), ...details(result, apply)]
+    )
     const hidden = results.filter(result => result.private)
 
     for (const action of ['create', 'update'] as const) {
@@ -23,6 +23,8 @@ export function report(results: Result[], apply: boolean): string[] {
             lines.push(`${plural(count)}: ${verb(action, apply)}`)
         }
     }
+
+    lines.push(...hiddenFindings(hidden, apply))
 
     const failures = new Map<string, number>()
     for (const result of hidden) {
@@ -38,7 +40,9 @@ export function report(results: Result[], apply: boolean): string[] {
 }
 
 export function summary(results: Result[], apply: boolean): string {
-    const heading = apply ? 'Branch protection' : 'Branch protection (dry run)'
+    const heading = apply
+        ? 'Repository standard'
+        : 'Repository standard (dry run)'
     const lines = report(results, apply).map(line => `- ${line}`)
 
     return `## ${heading}\n\n${lines.join('\n')}\n`
@@ -46,6 +50,58 @@ export function summary(results: Result[], apply: boolean): string {
 
 function checksOf(result: Result): string {
     return result.checks.join(', ') || 'no required checks'
+}
+
+function details(result: Result, apply: boolean): string[] {
+    if (result.error !== undefined) return []
+    const lines: string[] = []
+
+    if (result.settings.length > 0) {
+        lines.push(
+            `${result.repo}: ${apply ? 'updated' : 'would update'} settings [${result.settings.join(', ')}]`
+        )
+    }
+    for (const violation of result.violations) {
+        lines.push(`${result.repo}: metadata: ${violation}`)
+    }
+    for (const branch of result.branches) {
+        lines.push(
+            `${result.repo}: ${apply ? 'deleted' : 'would delete'} branch: ${branch}`
+        )
+    }
+    for (const branch of result.unmerged) {
+        lines.push(`${result.repo}: unmerged branch: ${branch}`)
+    }
+
+    return lines
+}
+
+function hiddenFindings(hidden: Result[], apply: boolean): string[] {
+    const quiet = hidden.filter(result => result.error === undefined)
+    const findings: [Result[], string][] = [
+        [
+            quiet.filter(result => result.settings.length > 0),
+            apply ? 'settings updated' : 'settings would be updated',
+        ],
+        [
+            quiet.filter(result => result.violations.length > 0),
+            'metadata violations',
+        ],
+        [
+            quiet.filter(result => result.branches.length > 0),
+            apply
+                ? 'merged branches deleted'
+                : 'merged branches would be deleted',
+        ],
+        [
+            quiet.filter(result => result.unmerged.length > 0),
+            'unmerged branches',
+        ],
+    ]
+
+    return findings
+        .filter(([matching]) => matching.length > 0)
+        .map(([matching, text]) => `${plural(matching.length)}: ${text}`)
 }
 
 function plural(count: number): string {
