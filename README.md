@@ -27,7 +27,7 @@ jobs:
                   private-key: ${{ secrets.APP_PRIVATE_KEY }}
                   permission-administration: write
                   permission-pull-requests: read
-                  permission-checks: read
+                  permission-actions: read
             - uses: Jubstaaa/protect-main@v1
               with:
                   token: ${{ steps.app.outputs.token }}
@@ -84,11 +84,11 @@ that lasts an hour and is revoked when the job ends.
 Install the App on the repositories you want covered — or on all of them, so new
 ones are included — with three repository permissions:
 
-| Permission                         | Why                                   |
-| ---------------------------------- | ------------------------------------- |
-| **Administration: Read and write** | the ruleset itself                    |
-| **Pull requests: Read**            | finding the latest pull request heads |
-| **Checks: Read**                   | verifying the required checks exist   |
+| Permission                         | Why                                     |
+| ---------------------------------- | --------------------------------------- |
+| **Administration: Read and write** | the ruleset itself                      |
+| **Pull requests: Read**            | finding the latest pull request heads   |
+| **Actions: Read**                  | reading the jobs that verify the checks |
 
 Granting only the first works on public repositories, because their pull
 requests are readable by anyone, and returns 403 on every private one.
@@ -122,7 +122,7 @@ Set `require-pull-request: false` if you push to the default branch directly.
 
 `required-checks` is the same list for every repository, `check` by default. Nothing is read from workflow files or from recent pull requests, so a job that only runs for one bot can never become required.
 
-A ruleset that requires a name nobody reports blocks every pull request in that repository, permanently. So before writing a repository's ruleset it looks for a check run named exactly each required name on the default branch's head, the latest open pull request's head or the latest merged pull request's head. If one is missing, that repository's ruleset is **not written**, whatever its current state, and the run reports `<repo>: missing-required-check: <name>`. The `metadata-violations` output counts it and `fail-on-metadata` fails the run, so a repository that has not migrated is neither locked nor forgotten. Names are matched exactly, so a job from a reusable workflow has to be listed as it is reported, for example `check / gate`.
+A ruleset that requires a name nobody reports blocks every pull request in that repository, permanently. So before writing a repository's ruleset it looks for a job named exactly each required name (read through the Actions API, skipped jobs ignored) on the default branch's head, the latest open pull request's head or the latest merged pull request's head. If one is missing, that repository's ruleset is **not written**, whatever its current state, and the run reports `<repo>: missing-required-check: <name>`. The `metadata-violations` output counts it and `fail-on-metadata` fails the run, so a repository that has not migrated is neither locked nor forgotten. Names are matched exactly, so a job from a reusable workflow has to be listed as it is reported, for example `check / gate`.
 
 With an empty `required-checks` no check is verified or required.
 

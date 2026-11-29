@@ -7,14 +7,35 @@ export function pullsApi(
 ): Pick<Api, 'checkRuns' | 'latestPullHeads'> {
     return {
         checkRuns: async (repo, ref) => {
-            const runs = await octokit.paginate(octokit.checks.listForRef, {
+            const { data: commit } = await octokit.repos.getCommit({
                 owner,
-                per_page: 100,
+                per_page: 1,
                 ref,
                 repo,
             })
+            const { data } = await octokit.actions.listWorkflowRunsForRepo({
+                head_sha: commit.sha,
+                owner,
+                per_page: 20,
+                repo,
+            })
+            const names: string[] = []
+            for (const run of data.workflow_runs) {
+                const { data: listed } =
+                    await octokit.actions.listJobsForWorkflowRun({
+                        owner,
+                        per_page: 100,
+                        repo,
+                        run_id: run.id,
+                    })
+                names.push(
+                    ...listed.jobs
+                        .filter(job => job.conclusion !== 'skipped')
+                        .map(job => job.name)
+                )
+            }
 
-            return runs.map(run => run.name)
+            return names
         },
         latestPullHeads: async repo => {
             const heads: string[] = []
