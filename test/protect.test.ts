@@ -194,6 +194,28 @@ describe('run', () => {
     })
 })
 
+describe('partial failure', () => {
+    test('a failure after the ruleset and settings were written reports what was applied', async () => {
+        const { api } = fakeApi({
+            repos: ['app'],
+            settings: { app: { delete_branch_on_merge: false } },
+        })
+        api.updateActions = () => Promise.reject(new Error('403 forbidden'))
+        api.actions = () =>
+            Promise.resolve({
+                allowed_actions: 'all',
+                can_approve_pull_request_reviews: true,
+                default_workflow_permissions: 'write',
+                enabled: true,
+                sha_pinning_required: false,
+            })
+        const [result] = await run(api, options)
+        expect(result?.action).toBe('error')
+        expect(result?.error).toContain('403')
+        expect(result?.applied).toEqual(['ruleset', 'delete_branch_on_merge'])
+    })
+})
+
 describe('read failures', () => {
     test('a repository whose checks cannot be read is reported, not quietly left alone', async () => {
         const { api, written } = fakeApi({ repos: ['locked'] })

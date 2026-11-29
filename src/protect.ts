@@ -18,7 +18,8 @@ export interface Options extends Standard {
 }
 
 export interface Result {
-    action: 'create' | 'skip' | 'update'
+    action: 'create' | 'error' | 'skip' | 'update'
+    applied?: string[]
     branches: string[]
     checks: string[]
     error?: string
@@ -86,6 +87,7 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
     const results: Result[] = []
 
     for (const { name, private: isPrivate } of repos) {
+        const applied: string[] = []
         try {
             const current = await api.settings(name)
             const protectedRepo = await protect(
@@ -95,10 +97,16 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
                 options,
                 current.default_branch
             )
-            results.push(await enforce(api, protectedRepo, current, options))
+            if (options.apply && protectedRepo.action !== 'skip') {
+                applied.push('ruleset')
+            }
+            results.push(
+                await enforce(api, protectedRepo, current, options, applied)
+            )
         } catch (error) {
             results.push({
-                action: 'update',
+                action: 'error',
+                applied,
                 branches: [],
                 checks: [],
                 error: error instanceof Error ? error.message : String(error),
@@ -120,17 +128,21 @@ async function enforce(
     api: Api,
     result: Result,
     current: RepoSettings,
-    options: Options
+    options: Options,
+    applied: string[]
 ): Promise<Result> {
     const patch = settingsPatch(current, options)
     const changed: string[] = Object.keys(patch)
 
     if (options.apply && changed.length > 0) {
         await api.updateSettings(result.repo, patch)
+        applied.push(...changed)
     }
 
     const security = await enforceSecurity(api, result.repo, current, options)
+    applied.push(...security.changed)
     const actions = await enforceActions(api, result.repo, options)
+    applied.push(...actions)
     changed.push(...security.changed, ...actions)
 
     const cleanup = options.deleteMergedBranches

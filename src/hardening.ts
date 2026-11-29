@@ -8,9 +8,9 @@ export interface ActionsPatch {
 }
 
 export interface ActionsState {
-    allowed_actions: string | undefined
+    allowed_actions: 'all' | 'local_only' | 'selected' | undefined
     can_approve_pull_request_reviews: boolean
-    default_workflow_permissions: string
+    default_workflow_permissions: 'read' | 'write'
     enabled: boolean
     sha_pinning_required: boolean
 }

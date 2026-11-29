@@ -3,7 +3,7 @@ import type { Result } from './protect.js'
 export function format(result: Result, apply: boolean): string {
     const name = result.private ? 'a private repository' : result.repo
     if (result.error !== undefined) {
-        return `${name}: ${redact(result.error, result)}`
+        return `${name}: ${redact(failureOf(result), result)}`
     }
 
     return `${name}: ${verb(result.action, apply)} [${checksOf(result)}]`
@@ -29,7 +29,7 @@ export function report(results: Result[], apply: boolean): string[] {
     const failures = new Map<string, number>()
     for (const result of hidden) {
         if (result.error === undefined) continue
-        const message = redact(result.error, result)
+        const message = redact(failureOf(result), result)
         failures.set(message, (failures.get(message) ?? 0) + 1)
     }
     for (const [message, count] of failures) {
@@ -82,6 +82,15 @@ function details(result: Result, apply: boolean): string[] {
     return lines
 }
 
+function failureOf(result: Result): string {
+    const applied = result.applied ?? []
+    const error = result.error ?? ''
+
+    return applied.length > 0
+        ? `${error} (already applied: ${applied.join(', ')})`
+        : error
+}
+
 function hiddenFindings(hidden: Result[], apply: boolean): string[] {
     const quiet = hidden.filter(result => result.error === undefined)
     const findings: [Result[], string][] = [
@@ -129,6 +138,7 @@ function redact(message: string, result: Result): string {
 }
 
 function verb(action: Result['action'], apply: boolean): string {
+    if (action === 'error') return 'failed'
     if (action === 'skip') return 'ruleset left untouched'
     if (!apply) return `would ${action}`
 
