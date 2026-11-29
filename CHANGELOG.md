@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/Jubstaaa/protect-main/compare/v1.3.0...v1.3.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* report already-applied changes on a mid-run failure ([#35](https://github.com/Jubstaaa/protect-main/issues/35)) ([9439d38](https://github.com/Jubstaaa/protect-main/commit/9439d382718ad6c286ebbfa3ab4ec766fc3fff0d))
+
 ## [1.3.0](https://github.com/Jubstaaa/protect-main/compare/v1.2.1...v1.3.0) (2026-11-29)
 
 
