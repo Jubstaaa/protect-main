@@ -1,33 +1,63 @@
+export interface Features {
+    allowAutoMerge: boolean
+    allowUpdateBranch: boolean
+    disableDiscussions: boolean
+    disableProjects: boolean
+    disableWiki: boolean
+}
+
 export type MergeMethod = 'merge' | 'rebase' | 'squash'
 
 export interface RepoSettings {
+    allow_auto_merge: boolean
     allow_merge_commit: boolean
     allow_rebase_merge: boolean
     allow_squash_merge: boolean
+    allow_update_branch: boolean
     default_branch: string
     delete_branch_on_merge: boolean
     description: string
+    has_discussions: boolean
+    has_projects: boolean
+    has_wiki: boolean
     homepage: string
+    secret_scanning: boolean
+    secret_scanning_push_protection: boolean
     squash_merge_commit_message: string
     squash_merge_commit_title: string
     topics: string[]
 }
 
 export interface SettingsPatch {
+    allow_auto_merge?: boolean
     allow_merge_commit?: boolean
     allow_rebase_merge?: boolean
     allow_squash_merge?: boolean
+    allow_update_branch?: boolean
     delete_branch_on_merge?: true
+    has_discussions?: boolean
+    has_projects?: boolean
+    has_wiki?: boolean
     squash_merge_commit_message?: 'PR_BODY'
     squash_merge_commit_title?: 'PR_TITLE'
 }
 
-export interface Standard {
+export interface Standard extends Features {
+    actionsHardening: boolean
     deleteBranchOnMerge: boolean
     mergeMethods: MergeMethod[]
     minTopics: number
     requireMetadata: boolean
+    securityFeatures: boolean
 }
+
+const featureRules = [
+    { enforce: 'disableWiki', key: 'has_wiki', wanted: false },
+    { enforce: 'disableProjects', key: 'has_projects', wanted: false },
+    { enforce: 'disableDiscussions', key: 'has_discussions', wanted: false },
+    { enforce: 'allowUpdateBranch', key: 'allow_update_branch', wanted: true },
+    { enforce: 'allowAutoMerge', key: 'allow_auto_merge', wanted: true },
+] as const
 
 const methods: MergeMethod[] = ['squash', 'merge', 'rebase']
 const maxDescription = 120
@@ -86,7 +116,7 @@ export function parseMergeMethods(value: string): MergeMethod[] {
 
 export function settingsPatch(
     current: RepoSettings,
-    standard: Pick<Standard, 'deleteBranchOnMerge' | 'mergeMethods'>
+    standard: Features & Pick<Standard, 'deleteBranchOnMerge' | 'mergeMethods'>
 ): SettingsPatch {
     const squash = standard.mergeMethods.includes('squash')
     const patch: SettingsPatch = {}
@@ -108,11 +138,27 @@ export function settingsPatch(
     if (current.allow_squash_merge !== wanted.allow_squash_merge) {
         patch.allow_squash_merge = wanted.allow_squash_merge
     }
+    Object.assign(patch, featurePatch(current, standard))
     if (squash && current.squash_merge_commit_title !== 'PR_TITLE') {
         patch.squash_merge_commit_title = 'PR_TITLE'
     }
     if (squash && current.squash_merge_commit_message !== 'PR_BODY') {
         patch.squash_merge_commit_message = 'PR_BODY'
+    }
+
+    return patch
+}
+
+function featurePatch(
+    current: RepoSettings,
+    standard: Features
+): Partial<Record<(typeof featureRules)[number]['key'], boolean>> {
+    const patch: Partial<
+        Record<(typeof featureRules)[number]['key'], boolean>
+    > = {}
+
+    for (const { enforce, key, wanted } of featureRules) {
+        if (standard[enforce] && current[key] !== wanted) patch[key] = wanted
     }
 
     return patch

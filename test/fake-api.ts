@@ -1,22 +1,44 @@
 import type { Api, Branch, BranchPull } from '../src/api.js'
+import type {
+    ActionsPatch,
+    ActionsState,
+    SecurityFeature,
+} from '../src/hardening.js'
 import type { Ruleset, RulesetBody } from '../src/rules.js'
 import type { RepoSettings, SettingsPatch } from '../src/settings.js'
 
+export const compliantActions: ActionsState = {
+    allowed_actions: 'all',
+    can_approve_pull_request_reviews: false,
+    default_workflow_permissions: 'read',
+    enabled: true,
+    sha_pinning_required: true,
+}
+
 export const compliant: RepoSettings = {
+    allow_auto_merge: true,
     allow_merge_commit: false,
     allow_rebase_merge: false,
     allow_squash_merge: true,
+    allow_update_branch: true,
     default_branch: 'main',
     delete_branch_on_merge: true,
     description: 'A tidy repository.',
+    has_discussions: false,
+    has_projects: false,
+    has_wiki: false,
     homepage: 'https://example.com',
+    secret_scanning: true,
+    secret_scanning_push_protection: true,
     squash_merge_commit_message: 'PR_BODY',
     squash_merge_commit_title: 'PR_TITLE',
     topics: ['one', 'two', 'three'],
 }
 
 export interface FakeState {
+    actions?: Record<string, Partial<ActionsState>>
     ahead?: Record<string, number>
+    alerts?: Record<string, boolean>
     branches?: Record<string, Branch[]>
     branchHeads?: Record<string, string>
     checks?: Record<string, string[]>
@@ -27,6 +49,18 @@ export interface FakeState {
     repos?: string[]
     rulesets?: Record<string, Ruleset[]>
     settings?: Record<string, Partial<RepoSettings>>
+    unavailable?: Record<string, SecurityFeature[]>
+}
+
+export interface Hardened {
+    current: ActionsState
+    patch: ActionsPatch
+    repo: string
+}
+
+export interface Secured {
+    features: SecurityFeature[]
+    repo: string
 }
 
 export interface Updated {
@@ -43,13 +77,19 @@ export interface Written {
 export function fakeApi(state: FakeState): {
     api: Api
     deleted: string[]
+    hardened: Hardened[]
+    secured: Secured[]
     updated: Updated[]
     written: Written[]
 } {
     const written: Written[] = []
     const updated: Updated[] = []
     const deleted: string[] = []
+    const hardened: Hardened[] = []
+    const secured: Secured[] = []
     const api: Api = {
+        actions: repo =>
+            Promise.resolve({ ...compliantActions, ...state.actions?.[repo] }),
         ahead: (repo, _base, head) =>
             Promise.resolve(state.ahead?.[`${repo}@${head}`] ?? 0),
         branches: repo => Promise.resolve(state.branches?.[repo] ?? []),
@@ -66,6 +106,14 @@ export function fakeApi(state: FakeState): {
             deleted.push(`${repo}@${branch}`)
 
             return Promise.resolve()
+        },
+        enableSecurity: (repo, features) => {
+            secured.push({ features, repo })
+            const blocked = state.unavailable?.[repo] ?? []
+
+            return Promise.resolve(
+                features.filter(feature => blocked.includes(feature))
+            )
         },
         latestPullHeads: repo => Promise.resolve(state.heads?.[repo] ?? []),
         ownRepos: () =>
@@ -84,6 +132,11 @@ export function fakeApi(state: FakeState): {
         },
         settings: repo =>
             Promise.resolve({ ...compliant, ...state.settings?.[repo] }),
+        updateActions: (repo, patch, current) => {
+            hardened.push({ current, patch, repo })
+
+            return Promise.resolve()
+        },
         updateSettings: (repo, patch) => {
             updated.push({ patch, repo })
 
@@ -96,6 +149,8 @@ export function fakeApi(state: FakeState): {
                     private: state.privateRepos?.includes(name) ?? false,
                 }))
             ),
+        vulnerabilityAlerts: repo =>
+            Promise.resolve(state.alerts?.[repo] ?? true),
         write: (repo, body, id) => {
             written.push({ body, id, repo })
 
@@ -103,5 +158,5 @@ export function fakeApi(state: FakeState): {
         },
     }
 
-    return { api, deleted, updated, written }
+    return { api, deleted, hardened, secured, updated, written }
 }

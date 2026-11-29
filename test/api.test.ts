@@ -107,3 +107,111 @@ describe('createApi check verification', () => {
         expect(calls.some(url => url.includes('/commits'))).toBe(false)
     })
 })
+
+describe('createApi hardening', () => {
+    it('reads the Actions permissions from both endpoints', async () => {
+        stubFetch(url =>
+            url.endsWith('/actions/permissions/workflow')
+                ? reply(200, {
+                      can_approve_pull_request_reviews: true,
+                      default_workflow_permissions: 'write',
+                  })
+                : reply(200, {
+                      allowed_actions: 'selected',
+                      enabled: true,
+                      sha_pinning_required: true,
+                  })
+        )
+
+        const api = createApi('token', 'me')
+        expect(await api.actions('app')).toEqual({
+            allowed_actions: 'selected',
+            can_approve_pull_request_reviews: true,
+            default_workflow_permissions: 'write',
+            enabled: true,
+            sha_pinning_required: true,
+        })
+    })
+
+    it('puts the existing allowed actions back with the pinning requirement', async () => {
+        const fetchMock = stubFetch(() => new Response(null, { status: 204 }))
+        const api = createApi('token', 'me')
+        await api.updateActions(
+            'app',
+            { sha_pinning_required: true },
+            {
+                allowed_actions: 'selected',
+                can_approve_pull_request_reviews: false,
+                default_workflow_permissions: 'read',
+                enabled: true,
+                sha_pinning_required: false,
+            }
+        )
+        const init = fetchMock.mock.calls[0] as unknown as [
+            unknown,
+            { body: string },
+        ]
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(init[1].body)).toEqual({
+            allowed_actions: 'selected',
+            enabled: true,
+            sha_pinning_required: true,
+        })
+    })
+
+    it('reads vulnerability alerts as on for 204 and off for 404', async () => {
+        stubFetch(() => new Response(null, { status: 204 }))
+        expect(await createApi('token', 'me').vulnerabilityAlerts('app')).toBe(
+            true
+        )
+
+        stubFetch(() => reply(404, { message: 'Not Found' }))
+        expect(await createApi('token', 'me').vulnerabilityAlerts('app')).toBe(
+            false
+        )
+    })
+
+    it('rethrows other errors from the alerts read', async () => {
+        stubFetch(() => reply(500, { message: 'boom' }))
+        await expect(
+            createApi('token', 'me').vulnerabilityAlerts('app')
+        ).rejects.toThrow('boom')
+    })
+
+    it('reports a feature answered with 403 or 422 as unavailable and goes on', async () => {
+        const calls: string[] = []
+        stubFetch(url => {
+            calls.push(url)
+            if (url.endsWith('/vulnerability-alerts')) {
+                return new Response(null, { status: 204 })
+            }
+            return reply(422, { message: 'Secret scanning is not available' })
+        })
+
+        const api = createApi('token', 'me')
+        expect(
+            await api.enableSecurity('app', [
+                'vulnerability_alerts',
+                'secret_scanning',
+                'secret_scanning_push_protection',
+            ])
+        ).toEqual(['secret_scanning', 'secret_scanning_push_protection'])
+        expect(calls).toHaveLength(3)
+    })
+
+    it('treats 403 as unavailable too', async () => {
+        stubFetch(() => reply(403, { message: 'Forbidden' }))
+        expect(
+            await createApi('token', 'me').enableSecurity('app', [
+                'vulnerability_alerts',
+            ])
+        ).toEqual(['vulnerability_alerts'])
+    })
+
+    it('still fails the run on any other error', async () => {
+        stubFetch(() => reply(500, { message: 'boom' }))
+        await expect(
+            createApi('token', 'me').enableSecurity('app', ['secret_scanning'])
+        ).rejects.toThrow('boom')
+    })
+})

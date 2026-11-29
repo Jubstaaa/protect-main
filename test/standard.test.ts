@@ -8,9 +8,15 @@ import { metadataViolations, parseMergeMethods } from '../src/settings.js'
 import { compliant, fakeApi } from './fake-api.js'
 
 const options: Options = {
+    actionsHardening: true,
+    allowAutoMerge: true,
+    allowUpdateBranch: true,
     apply: true,
     deleteBranchOnMerge: true,
     deleteMergedBranches: false,
+    disableDiscussions: true,
+    disableProjects: true,
+    disableWiki: true,
     mergeMethods: ['squash'],
     minTopics: 3,
     name: 'protect-main',
@@ -18,6 +24,7 @@ const options: Options = {
     requiredChecks: [],
     requireMetadata: true,
     requirePullRequest: true,
+    securityFeatures: true,
     skipRepos: [],
     strictChecks: false,
 }
