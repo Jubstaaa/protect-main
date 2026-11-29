@@ -25462,13 +25462,31 @@ function createClient(token) {
 function pullsApi(octokit, owner) {
   return {
     checkRuns: async (repo, ref) => {
-      const runs = await octokit.paginate(octokit.checks.listForRef, {
+      const { data: commit } = await octokit.repos.getCommit({
         owner,
-        per_page: 100,
+        per_page: 1,
         ref,
         repo
       });
-      return runs.map((run2) => run2.name);
+      const { data } = await octokit.actions.listWorkflowRunsForRepo({
+        head_sha: commit.sha,
+        owner,
+        per_page: 20,
+        repo
+      });
+      const names2 = [];
+      for (const run2 of data.workflow_runs) {
+        const { data: listed } = await octokit.actions.listJobsForWorkflowRun({
+          owner,
+          per_page: 100,
+          repo,
+          run_id: run2.id
+        });
+        names2.push(
+          ...listed.jobs.filter((job) => job.conclusion !== "skipped").map((job) => job.name)
+        );
+      }
+      return names2;
     },
     latestPullHeads: async (repo) => {
       const heads = [];

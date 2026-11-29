@@ -43,3 +43,31 @@ describe('createApi ahead', () => {
         )
     })
 })
+
+describe('createApi checkRuns', () => {
+    it('lists job names of the runs on the commit, skipping skipped jobs', async () => {
+        stubFetch(url => {
+            if (url.includes('/commits/'))
+                return reply(200, { commit: {}, files: [], sha: 'abc' })
+            if (url.includes('/actions/runs?'))
+                return reply(200, {
+                    total_count: 1,
+                    workflow_runs: [{ id: 5 }],
+                })
+            return reply(200, {
+                jobs: [
+                    { conclusion: 'success', name: 'check / gate' },
+                    { conclusion: 'success', name: 'check' },
+                    { conclusion: 'skipped', name: 'auto-merge' },
+                ],
+                total_count: 3,
+            })
+        })
+
+        const api = createApi('token', 'me')
+        expect(await api.checkRuns('app', 'main')).toEqual([
+            'check / gate',
+            'check',
+        ])
+    })
+})
