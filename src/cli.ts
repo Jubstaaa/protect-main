@@ -18,8 +18,10 @@ const { positionals, values } = parseArgs({
         'no-metadata': { type: 'boolean' },
         'no-pull-request': { type: 'boolean' },
         'owner': { type: 'string' },
+        'required-checks': { type: 'string' },
         'ruleset-name': { type: 'string' },
-        'sample-pulls': { type: 'string' },
+        'skip-repos': { type: 'string' },
+        'strict-checks': { type: 'boolean' },
     },
 })
 
@@ -37,7 +39,7 @@ if (!owner) {
 
 if (positionals.length === 0 && values.all !== true) {
     console.error(
-        'usage: protect-main [--apply] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)'
+        'usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)'
     )
     process.exit(1)
 }
@@ -53,9 +55,11 @@ const results = await run(
         minTopics: values['min-topics'] ?? '',
         name: values['ruleset-name'] ?? '',
         repos: positionals.join(' '),
+        requiredChecks: values['required-checks'] ?? 'check',
         requireMetadata: values['no-metadata'] !== true,
         requirePullRequest: values['no-pull-request'] !== true,
-        samplePulls: values['sample-pulls'] ?? '',
+        skipRepos: values['skip-repos'] ?? '',
+        strictChecks: values['strict-checks'] === true,
     })
 )
 

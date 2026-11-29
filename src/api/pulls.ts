@@ -1,45 +1,60 @@
-import type { Job } from '../rules.js'
 import type { Client } from './client.js'
 import type { Api } from './types.js'
 
 export function pullsApi(
     octokit: Client,
     owner: string
-): Pick<Api, 'jobs' | 'mergedPullHeads'> {
+): Pick<Api, 'checkRuns' | 'latestPullHeads'> {
     return {
-        jobs: async (repo, sha) => {
+        checkRuns: async (repo, ref) => {
+            const { data: commit } = await octokit.repos.getCommit({
+                owner,
+                per_page: 1,
+                ref,
+                repo,
+            })
             const { data } = await octokit.actions.listWorkflowRunsForRepo({
-                head_sha: sha,
+                head_sha: commit.sha,
                 owner,
                 per_page: 20,
                 repo,
             })
-            const jobs: Job[] = []
+            const names: string[] = []
             for (const run of data.workflow_runs) {
-                const listed = await octokit.actions.listJobsForWorkflowRun({
-                    owner,
-                    per_page: 100,
-                    repo,
-                    run_id: run.id,
-                })
-                jobs.push(...listed.data.jobs)
+                const { data: listed } =
+                    await octokit.actions.listJobsForWorkflowRun({
+                        owner,
+                        per_page: 100,
+                        repo,
+                        run_id: run.id,
+                    })
+                names.push(
+                    ...listed.jobs
+                        .filter(job => job.conclusion !== 'skipped')
+                        .map(job => job.name)
+                )
             }
 
-            return jobs
+            return names
         },
-        mergedPullHeads: async repo => {
-            const { data } = await octokit.pulls.list({
-                direction: 'desc',
-                owner,
-                per_page: 20,
-                repo,
-                sort: 'updated',
-                state: 'closed',
-            })
+        latestPullHeads: async repo => {
+            const heads: string[] = []
+            for (const state of ['open', 'closed'] as const) {
+                const { data } = await octokit.pulls.list({
+                    direction: 'desc',
+                    owner,
+                    per_page: 20,
+                    repo,
+                    sort: 'updated',
+                    state,
+                })
+                const latest = data.find(
+                    pull => state === 'open' || pull.merged_at !== null
+                )
+                if (latest) heads.push(latest.head.sha)
+            }
 
-            return data
-                .filter(pull => pull.merged_at !== null)
-                .map(pull => pull.head.sha)
+            return heads
         },
     }
 }

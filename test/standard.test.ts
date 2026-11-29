@@ -15,9 +15,11 @@ const options: Options = {
     minTopics: 3,
     name: 'protect-main',
     repos: [],
+    requiredChecks: [],
     requireMetadata: true,
     requirePullRequest: true,
-    samplePulls: 3,
+    skipRepos: [],
+    strictChecks: false,
 }
 
 function branch(name: string, sha = name, isProtected = false): Branch {

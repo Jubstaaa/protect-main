@@ -1,43 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import {
-    buildRuleset,
-    existingChecks,
-    intersect,
-    reportedChecks,
-} from '../src/rules.js'
-
-describe('intersect', () => {
-    test('a check must appear in every sampled pull request', () => {
-        expect(
-            intersect([
-                new Set(['check', 'auto-merge']),
-                new Set(['check']),
-                new Set(['check', 'image']),
-            ])
-        ).toEqual(['check'])
-    })
-
-    test('no samples means no required checks', () => {
-        expect(intersect([])).toEqual([])
-    })
-
-    test('a single sample is taken as it is, sorted', () => {
-        expect(intersect([new Set(['b', 'a'])])).toEqual(['a', 'b'])
-    })
-})
-
-describe('reportedChecks', () => {
-    test('drops the jobs that were skipped', () => {
-        expect([
-            ...reportedChecks([
-                { conclusion: 'success', name: 'check / gate' },
-                { conclusion: 'skipped', name: 'auto-merge' },
-                { conclusion: 'failure', name: 'image' },
-            ]),
-        ]).toEqual(['check / gate', 'image'])
-    })
-})
+import { buildRuleset, missingChecks } from '../src/rules.js'
 
 describe('buildRuleset', () => {
     test('deletion and non-fast-forward are always there', () => {
@@ -45,6 +8,7 @@ describe('buildRuleset', () => {
             checks: [],
             name: 'protect-main',
             requirePullRequest: false,
+            strictChecks: false,
         })
         expect(
             ruleset.rules.map(rule => (rule as { type: string }).type)
@@ -57,6 +21,7 @@ describe('buildRuleset', () => {
             checks: [],
             name: 'protect-main',
             requirePullRequest: true,
+            strictChecks: false,
         })
         const rule = ruleset.rules.find(
             entry => (entry as { type: string }).type === 'pull_request'
@@ -64,11 +29,12 @@ describe('buildRuleset', () => {
         expect(rule.parameters.required_approving_review_count).toBe(0)
     })
 
-    test('discovered checks become required and branches must be up to date', () => {
+    test('required checks become required and strict follows the option', () => {
         const ruleset = buildRuleset({
             checks: ['check', 'image'],
             name: 'protect-main',
             requirePullRequest: false,
+            strictChecks: false,
         })
         const rule = ruleset.rules.find(
             entry =>
@@ -83,33 +49,48 @@ describe('buildRuleset', () => {
             { context: 'check' },
             { context: 'image' },
         ])
-        expect(rule.parameters.strict_required_status_checks_policy).toBe(true)
+        expect(rule.parameters.strict_required_status_checks_policy).toBe(false)
+    })
+
+    test('strict checks require the branch to be up to date', () => {
+        const ruleset = buildRuleset({
+            checks: ['check'],
+            name: 'protect-main',
+            requirePullRequest: false,
+            strictChecks: true,
+        })
+        expect(JSON.stringify(ruleset.rules)).toContain(
+            '"strict_required_status_checks_policy":true'
+        )
+    })
+
+    test('no required checks means no status check rule', () => {
+        const ruleset = buildRuleset({
+            checks: [],
+            name: 'protect-main',
+            requirePullRequest: true,
+            strictChecks: true,
+        })
+        expect(JSON.stringify(ruleset.rules)).not.toContain(
+            'required_status_checks'
+        )
     })
 })
 
-describe('existingChecks', () => {
-    test('reads back what a ruleset already requires', () => {
+describe('missingChecks', () => {
+    test('names a required check nobody reported', () => {
         expect(
-            existingChecks({
-                id: 1,
-                name: 'protect-main',
-                rules: [
-                    { type: 'deletion' },
-                    {
-                        parameters: {
-                            required_status_checks: [
-                                { context: 'image' },
-                                { context: 'check' },
-                            ],
-                        },
-                        type: 'required_status_checks',
-                    },
-                ],
-            })
-        ).toEqual(['check', 'image'])
+            missingChecks(['check', 'image'], new Set(['check', 'auto-merge']))
+        ).toEqual(['image'])
     })
 
-    test('a repository with no ruleset requires nothing', () => {
-        expect(existingChecks(undefined)).toEqual([])
+    test('matches exact names only', () => {
+        expect(missingChecks(['check'], new Set(['check / gate']))).toEqual([
+            'check',
+        ])
+    })
+
+    test('nothing required is never missing', () => {
+        expect(missingChecks([], new Set())).toEqual([])
     })
 })

@@ -12,9 +12,11 @@ const raw = (overrides: Partial<RawOptions> = {}): RawOptions => ({
     minTopics: '',
     name: '',
     repos: '',
+    requiredChecks: 'check',
     requireMetadata: true,
     requirePullRequest: true,
-    samplePulls: '',
+    skipRepos: '',
+    strictChecks: false,
     ...overrides,
 })
 
@@ -26,7 +28,9 @@ describe('resolveOptions', () => {
             minTopics: 3,
             name: 'protect-main',
             repos: [],
-            samplePulls: 3,
+            requiredChecks: ['check'],
+            skipRepos: [],
+            strictChecks: false,
         })
     })
 
@@ -39,10 +43,29 @@ describe('resolveOptions', () => {
         ])
     })
 
-    it('accepts zero topics but not zero sampled pulls', () => {
+    it('accepts zero topics but not a negative number', () => {
         expect(resolveOptions(raw({ minTopics: '0' })).minTopics).toBe(0)
-        expect(() => resolveOptions(raw({ samplePulls: '0' }))).toThrow(
-            'sample-pulls must be a positive whole number, got "0"'
+        expect(() => resolveOptions(raw({ minTopics: '-1' }))).toThrow(
+            'min-topics must be a whole number, got "-1"'
+        )
+    })
+
+    it('splits required checks on commas only, keeping spaces inside a name', () => {
+        expect(
+            resolveOptions(raw({ requiredChecks: 'check / gate, image ,' }))
+                .requiredChecks
+        ).toEqual(['check / gate', 'image'])
+    })
+
+    it('allows an empty list of required checks', () => {
+        expect(
+            resolveOptions(raw({ requiredChecks: '' })).requiredChecks
+        ).toEqual([])
+    })
+
+    it('splits skip-repos on whitespace and commas', () => {
+        expect(resolveOptions(raw({ skipRepos: 'a, b\nc' })).skipRepos).toEqual(
+            ['a', 'b', 'c']
         )
     })
 
@@ -50,8 +73,8 @@ describe('resolveOptions', () => {
         expect(() => resolveOptions(raw({ minTopics: 'abc' }))).toThrow(
             'min-topics must be a whole number, got "abc"'
         )
-        expect(() => resolveOptions(raw({ samplePulls: '1.5' }))).toThrow(
-            'sample-pulls'
+        expect(() => resolveOptions(raw({ minTopics: '1.5' }))).toThrow(
+            'min-topics'
         )
     })
 

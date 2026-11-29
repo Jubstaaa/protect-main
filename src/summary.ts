@@ -15,7 +15,7 @@ export function report(results: Result[], apply: boolean): string[] {
     )
     const hidden = results.filter(result => result.private)
 
-    for (const action of ['create', 'update'] as const) {
+    for (const action of ['create', 'update', 'skip'] as const) {
         const count = hidden.filter(
             result => result.error === undefined && result.action === action
         ).length
@@ -61,6 +61,9 @@ function details(result: Result, apply: boolean): string[] {
             `${result.repo}: ${apply ? 'updated' : 'would update'} settings [${result.settings.join(', ')}]`
         )
     }
+    for (const name of result.missing) {
+        lines.push(`${result.repo}: missing-required-check: ${name}`)
+    }
     for (const violation of result.violations) {
         lines.push(`${result.repo}: metadata: ${violation}`)
     }
@@ -86,6 +89,10 @@ function hiddenFindings(hidden: Result[], apply: boolean): string[] {
         [
             quiet.filter(result => result.violations.length > 0),
             'metadata violations',
+        ],
+        [
+            quiet.filter(result => result.missing.length > 0),
+            'missing-required-check violations',
         ],
         [
             quiet.filter(result => result.branches.length > 0),
@@ -115,6 +122,7 @@ function redact(message: string, result: Result): string {
 }
 
 function verb(action: Result['action'], apply: boolean): string {
+    if (action === 'skip') return 'ruleset left untouched'
     if (!apply) return `would ${action}`
 
     return action === 'create' ? 'created' : 'updated'
