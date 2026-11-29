@@ -26,10 +26,18 @@ inputs:
         description: Name of the ruleset to create and keep updated.
         required: false
         default: protect-main
-    sample-pulls:
-        description: How many recently merged pull requests a check must appear in to become required.
+    required-checks:
+        description: Status checks every pull request must pass, comma separated, matched by exact name. Empty requires none. A repository where one of them has not been reported on the default branch or on its latest open or merged pull request is left untouched and reported as missing-required-check.
         required: false
-        default: '3'
+        default: check
+    strict-checks:
+        description: Require the branch to be up to date with the default branch before merging.
+        required: false
+        default: 'false'
+    skip-repos:
+        description: Repository names to leave out, whitespace or comma separated.
+        required: false
+        default: ''
 
     delete-branch-on-merge:
         description: Ensure the repository setting that deletes a branch after its pull request merges is on. Written when apply is true.
@@ -58,9 +66,9 @@ inputs:
 
 outputs:
     report:
-        description: One line per repository, saying what was created or updated and with which required checks, plus lines for settings, metadata and branches.
+        description: One line per repository, saying what was created, updated or left untouched and with which required checks, plus lines for missing required checks, settings, metadata and branches.
     metadata-violations:
-        description: How many metadata violations were found across all repositories.
+        description: How many metadata and missing-required-check violations were found across all repositories.
 
 runs:
     using: node24

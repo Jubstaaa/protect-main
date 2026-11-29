@@ -1,45 +1,39 @@
-import type { Job } from '../rules.js'
 import type { Client } from './client.js'
 import type { Api } from './types.js'
 
 export function pullsApi(
     octokit: Client,
     owner: string
-): Pick<Api, 'jobs' | 'mergedPullHeads'> {
+): Pick<Api, 'checkRuns' | 'latestPullHeads'> {
     return {
-        jobs: async (repo, sha) => {
-            const { data } = await octokit.actions.listWorkflowRunsForRepo({
-                head_sha: sha,
+        checkRuns: async (repo, ref) => {
+            const runs = await octokit.paginate(octokit.checks.listForRef, {
                 owner,
-                per_page: 20,
+                per_page: 100,
+                ref,
                 repo,
             })
-            const jobs: Job[] = []
-            for (const run of data.workflow_runs) {
-                const listed = await octokit.actions.listJobsForWorkflowRun({
+
+            return runs.map(run => run.name)
+        },
+        latestPullHeads: async repo => {
+            const heads: string[] = []
+            for (const state of ['open', 'closed'] as const) {
+                const { data } = await octokit.pulls.list({
+                    direction: 'desc',
                     owner,
-                    per_page: 100,
+                    per_page: 20,
                     repo,
-                    run_id: run.id,
+                    sort: 'updated',
+                    state,
                 })
-                jobs.push(...listed.data.jobs)
+                const latest = data.find(
+                    pull => state === 'open' || pull.merged_at !== null
+                )
+                if (latest) heads.push(latest.head.sha)
             }
 
-            return jobs
-        },
-        mergedPullHeads: async repo => {
-            const { data } = await octokit.pulls.list({
-                direction: 'desc',
-                owner,
-                per_page: 20,
-                repo,
-                sort: 'updated',
-                state: 'closed',
-            })
-
-            return data
-                .filter(pull => pull.merged_at !== null)
-                .map(pull => pull.head.sha)
+            return heads
         },
     }
 }

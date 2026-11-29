@@ -9,6 +9,7 @@ function result(over: Partial<Result> = {}): Result {
         action: 'update',
         branches: [],
         checks: ['check'],
+        missing: [],
         private: false,
         repo: 'app',
         settings: [],
@@ -33,6 +34,29 @@ describe('format', () => {
         expect(format(result({ checks: [] }), true)).toBe(
             'app: updated [no required checks]'
         )
+    })
+
+    test('a repository left untouched says so and names the missing check', () => {
+        const skipped = result({ action: 'skip', missing: ['check'] })
+        expect(format(skipped, true)).toBe(
+            'app: ruleset left untouched [check]'
+        )
+        expect(report([skipped], true)).toEqual([
+            'app: ruleset left untouched [check]',
+            'app: missing-required-check: check',
+        ])
+    })
+
+    test('private repositories left untouched are only counted', () => {
+        const skipped = result({
+            action: 'skip',
+            missing: ['check'],
+            private: true,
+        })
+        expect(report([skipped], true)).toEqual([
+            '1 private repository: ruleset left untouched',
+            '1 private repository: missing-required-check violations',
+        ])
     })
 
     test('an error replaces the report for that repository', () => {

@@ -1,15 +1,14 @@
-import type { Job, Ruleset, RulesetBody } from '../rules.js'
+import type { Ruleset, RulesetBody } from '../rules.js'
 import type { RepoSettings, SettingsPatch } from '../settings.js'
 
 export interface Api {
     ahead: (repo: string, base: string, head: string) => Promise<number>
     branches: (repo: string) => Promise<Branch[]>
     branchPulls: (repo: string, branch: string) => Promise<BranchPull[]>
+    checkRuns: (repo: string, ref: string) => Promise<string[]>
     deleteBranch: (repo: string, branch: string) => Promise<void>
-    jobs: (repo: string, sha: string) => Promise<Job[]>
-    mergedPullHeads: (repo: string) => Promise<string[]>
+    latestPullHeads: (repo: string) => Promise<string[]>
     ownRepos: () => Promise<RepoRef[]>
-    ruleset: (repo: string, id: number) => Promise<Ruleset>
     rulesets: (repo: string) => Promise<Ruleset[]>
     settings: (repo: string) => Promise<RepoSettings>
     updateSettings: (repo: string, patch: SettingsPatch) => Promise<void>

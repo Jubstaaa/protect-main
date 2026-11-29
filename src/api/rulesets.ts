@@ -5,18 +5,8 @@ import type { Api } from './types.js'
 export function rulesetsApi(
     octokit: Client,
     owner: string
-): Pick<Api, 'ruleset' | 'rulesets' | 'write'> {
+): Pick<Api, 'rulesets' | 'write'> {
     return {
-        ruleset: async (repo, id) => {
-            const response = await octokit.request(
-                'GET /repos/{owner}/{repo}/rulesets/{id}',
-                { id, owner, repo }
-            )
-
-            const ruleset: unknown = response.data
-
-            return ruleset as Ruleset
-        },
         rulesets: async repo => {
             const response = await octokit.request(
                 'GET /repos/{owner}/{repo}/rulesets',

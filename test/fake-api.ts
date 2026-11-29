@@ -1,5 +1,5 @@
 import type { Api, Branch, BranchPull } from '../src/api.js'
-import type { Job, Ruleset, RulesetBody } from '../src/rules.js'
+import type { Ruleset, RulesetBody } from '../src/rules.js'
 import type { RepoSettings, SettingsPatch } from '../src/settings.js'
 
 export const compliant: RepoSettings = {
@@ -18,9 +18,9 @@ export const compliant: RepoSettings = {
 export interface FakeState {
     ahead?: Record<string, number>
     branches?: Record<string, Branch[]>
+    checks?: Record<string, string[]>
     failOn?: string[]
     heads?: Record<string, string[]>
-    jobs?: Record<string, Job[]>
     privateRepos?: string[]
     pulls?: Record<string, BranchPull[]>
     repos?: string[]
@@ -39,10 +39,6 @@ export interface Written {
     repo: string
 }
 
-export function actionsRun(name: string, conclusion = 'success'): Job {
-    return { conclusion, name }
-}
-
 export function fakeApi(state: FakeState): {
     api: Api
     deleted: string[]
@@ -58,27 +54,20 @@ export function fakeApi(state: FakeState): {
         branches: repo => Promise.resolve(state.branches?.[repo] ?? []),
         branchPulls: (repo, branch) =>
             Promise.resolve(state.pulls?.[`${repo}@${branch}`] ?? []),
+        checkRuns: (repo, ref) =>
+            Promise.resolve(state.checks?.[`${repo}@${ref}`] ?? []),
         deleteBranch: (repo, branch) => {
             deleted.push(`${repo}@${branch}`)
 
             return Promise.resolve()
         },
-        jobs: (repo, sha) =>
-            Promise.resolve(state.jobs?.[`${repo}@${sha}`] ?? []),
-        mergedPullHeads: repo => Promise.resolve(state.heads?.[repo] ?? []),
+        latestPullHeads: repo => Promise.resolve(state.heads?.[repo] ?? []),
         ownRepos: () =>
             Promise.resolve(
                 (state.repos ?? []).map(name => ({
                     name,
                     private: state.privateRepos?.includes(name) ?? false,
                 }))
-            ),
-        ruleset: (repo, id) =>
-            Promise.resolve(
-                (state.rulesets?.[repo] ?? []).find(rule => rule.id === id) ?? {
-                    id,
-                    name: 'protect-main',
-                }
             ),
         rulesets: repo => {
             if (state.failOn?.includes(repo)) {

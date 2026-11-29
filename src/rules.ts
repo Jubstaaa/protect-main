@@ -1,12 +1,6 @@
-export interface Job {
-    conclusion: null | string
-    name: string
-}
-
 export interface Ruleset {
     id: number
     name: string
-    rules?: RulesetRule[]
 }
 
 export interface RulesetBody {
@@ -17,19 +11,16 @@ export interface RulesetBody {
     target: string
 }
 
-export interface RulesetRule {
-    parameters?: { required_status_checks?: { context: string }[] }
-    type: string
-}
-
 export function buildRuleset({
     checks,
     name,
     requirePullRequest,
+    strictChecks,
 }: {
     checks: string[]
     name: string
     requirePullRequest: boolean
+    strictChecks: boolean
 }): RulesetBody {
     const rules: unknown[] = [
         { type: 'deletion' },
@@ -53,7 +44,7 @@ export function buildRuleset({
         rules.push({
             parameters: {
                 required_status_checks: checks.map(context => ({ context })),
-                strict_required_status_checks_policy: true,
+                strict_required_status_checks_policy: strictChecks,
             },
             type: 'required_status_checks',
         })
@@ -68,24 +59,9 @@ export function buildRuleset({
     }
 }
 
-export function existingChecks(ruleset: Ruleset | undefined): string[] {
-    return (ruleset?.rules ?? [])
-        .flatMap(rule => rule.parameters?.required_status_checks ?? [])
-        .map(check => check.context)
-        .sort()
-}
-
-export function intersect(samples: Set<string>[]): string[] {
-    const [first, ...rest] = samples
-    if (!first) return []
-
-    return [...first]
-        .filter(name => rest.every(other => other.has(name)))
-        .sort()
-}
-
-export function reportedChecks(jobs: Job[]): Set<string> {
-    return new Set(
-        jobs.filter(job => job.conclusion !== 'skipped').map(job => job.name)
-    )
+export function missingChecks(
+    required: string[],
+    reported: Set<string>
+): string[] {
+    return required.filter(name => !reported.has(name))
 }
