@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/Jubstaaa/protect-main/compare/v1.2.0...v1.2.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* verify checks without the commits endpoint ([#27](https://github.com/Jubstaaa/protect-main/issues/27)) ([da73cb8](https://github.com/Jubstaaa/protect-main/commit/da73cb84a936748b6d1bb5a3d178c599010c5280))
+
 ## [1.2.0](https://github.com/Jubstaaa/protect-main/compare/v1.1.1...v1.2.0) (2026-11-29)
 
 
