@@ -1,8 +1,8 @@
 import { parseArgs } from 'node:util'
 
 import { createApi } from './api.js'
+import { resolveOptions } from './options.js'
 import { run } from './protect.js'
-import { parseMergeMethods } from './settings.js'
 import { report } from './summary.js'
 
 const { positionals, values } = parseArgs({
@@ -43,18 +43,21 @@ if (positionals.length === 0 && values.all !== true) {
 }
 
 const apply = values.apply === true
-const results = await run(createApi(token, owner), {
-    apply,
-    deleteBranchOnMerge: values['no-delete-branch-on-merge'] !== true,
-    deleteMergedBranches: values['delete-merged-branches'] === true,
-    mergeMethods: parseMergeMethods(values['merge-methods'] ?? ''),
-    minTopics: Number(values['min-topics'] ?? '3'),
-    name: values['ruleset-name'] ?? 'protect-main',
-    repos: positionals,
-    requireMetadata: values['no-metadata'] !== true,
-    requirePullRequest: values['no-pull-request'] !== true,
-    samplePulls: Number(values['sample-pulls'] ?? '3'),
-})
+const results = await run(
+    createApi(token, owner),
+    resolveOptions({
+        apply,
+        deleteBranchOnMerge: values['no-delete-branch-on-merge'] !== true,
+        deleteMergedBranches: values['delete-merged-branches'] === true,
+        mergeMethods: values['merge-methods'] ?? '',
+        minTopics: values['min-topics'] ?? '',
+        name: values['ruleset-name'] ?? '',
+        repos: positionals.join(' '),
+        requireMetadata: values['no-metadata'] !== true,
+        requirePullRequest: values['no-pull-request'] !== true,
+        samplePulls: values['sample-pulls'] ?? '',
+    })
+)
 
 for (const line of report(results, apply)) console.log(line)
 if (results.some(result => result.error !== undefined)) process.exitCode = 1
