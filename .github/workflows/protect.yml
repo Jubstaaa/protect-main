@@ -34,4 +34,4 @@ jobs:
               with:
                   token: ${{ steps.app.outputs.token }}
                   apply: ${{ github.event_name == 'schedule' || inputs.apply }}
-                  delete-merged-branches: true
+                  delete-merged-branches: false
