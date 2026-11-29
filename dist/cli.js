@@ -5823,6 +5823,118 @@ function createApi(token2, owner2) {
   };
 }
 
+// src/settings.ts
+var methods = ["squash", "merge", "rebase"];
+var maxDescription = 120;
+function metadataViolations(settings, minTopics) {
+  const violations = [];
+  const description = settings.description.trim();
+  if (description === "") {
+    violations.push("description is empty");
+  } else {
+    if (!description.endsWith(".")) {
+      violations.push("description does not end with a period");
+    }
+    if (description.length > maxDescription) {
+      violations.push(
+        `description is ${String(description.length)} characters, over ${String(maxDescription)}`
+      );
+    }
+    if (new RegExp("\\p{Extended_Pictographic}", "u").test(description)) {
+      violations.push("description contains an emoji");
+    }
+    if (/[–—]/.test(description)) {
+      violations.push("description contains an em or en dash");
+    }
+  }
+  if (settings.homepage.trim() === "") violations.push("homepage is empty");
+  if (settings.topics.length < minTopics) {
+    violations.push(
+      `${String(settings.topics.length)} topics, fewer than ${String(minTopics)}`
+    );
+  }
+  return violations;
+}
+function parseMergeMethods(value) {
+  const names = value.split(/[\s,]+/).filter(Boolean);
+  const chosen = /* @__PURE__ */ new Set();
+  for (const name of names.length > 0 ? names : ["squash"]) {
+    const method = methods.find((known) => known === name);
+    if (method === void 0) {
+      throw new Error(
+        `merge-methods must name squash, merge or rebase, got "${name}"`
+      );
+    }
+    chosen.add(method);
+  }
+  return methods.filter((method) => chosen.has(method));
+}
+function settingsPatch(current, standard) {
+  const squash = standard.mergeMethods.includes("squash");
+  const patch = {};
+  if (standard.deleteBranchOnMerge && !current.delete_branch_on_merge) {
+    patch.delete_branch_on_merge = true;
+  }
+  const wanted = {
+    allow_merge_commit: standard.mergeMethods.includes("merge"),
+    allow_rebase_merge: standard.mergeMethods.includes("rebase"),
+    allow_squash_merge: squash
+  };
+  if (current.allow_merge_commit !== wanted.allow_merge_commit) {
+    patch.allow_merge_commit = wanted.allow_merge_commit;
+  }
+  if (current.allow_rebase_merge !== wanted.allow_rebase_merge) {
+    patch.allow_rebase_merge = wanted.allow_rebase_merge;
+  }
+  if (current.allow_squash_merge !== wanted.allow_squash_merge) {
+    patch.allow_squash_merge = wanted.allow_squash_merge;
+  }
+  if (squash && current.squash_merge_commit_title !== "PR_TITLE") {
+    patch.squash_merge_commit_title = "PR_TITLE";
+  }
+  if (squash && current.squash_merge_commit_message !== "PR_BODY") {
+    patch.squash_merge_commit_message = "PR_BODY";
+  }
+  return patch;
+}
+
+// src/options.ts
+var DEFAULT_NAME = "protect-main";
+var DEFAULT_MIN_TOPICS = "3";
+var DEFAULT_SAMPLE_PULLS = "3";
+function resolveOptions(raw) {
+  return {
+    apply: raw.apply,
+    deleteBranchOnMerge: raw.deleteBranchOnMerge,
+    deleteMergedBranches: raw.deleteMergedBranches,
+    mergeMethods: parseMergeMethods(raw.mergeMethods),
+    minTopics: wholeNumber(
+      "min-topics",
+      raw.minTopics,
+      DEFAULT_MIN_TOPICS,
+      0
+    ),
+    name: raw.name || DEFAULT_NAME,
+    repos: raw.repos.split(/[\s,]+/).filter(Boolean),
+    requireMetadata: raw.requireMetadata,
+    requirePullRequest: raw.requirePullRequest,
+    samplePulls: wholeNumber(
+      "sample-pulls",
+      raw.samplePulls,
+      DEFAULT_SAMPLE_PULLS,
+      1
+    )
+  };
+}
+function wholeNumber(label, raw, fallback, minimum) {
+  const value = Number(raw || fallback);
+  if (!Number.isInteger(value) || value < minimum) {
+    const kind = minimum > 0 ? "a positive whole number" : "a whole number";
+    throw new Error(`${label} must be ${kind}, got "${raw}"`);
+  }
+  return value;
+}
+
 // src/branches.ts
 async function cleanBranches(api, repo, defaultBranch, apply2) {
   const cleanup = { removed: [], unmerged: [] };
@@ -5897,81 +6009,6 @@ function reportedChecks(jobs) {
   return new Set(
     jobs.filter((job) => job.conclusion !== "skipped").map((job) => job.name)
   );
-}
-
-// src/settings.ts
-var methods = ["squash", "merge", "rebase"];
-var maxDescription = 120;
-function metadataViolations(settings, minTopics) {
-  const violations = [];
-  const description = settings.description.trim();
-  if (description === "") {
-    violations.push("description is empty");
-  } else {
-    if (!description.endsWith(".")) {
-      violations.push("description does not end with a period");
-    }
-    if (description.length > maxDescription) {
-      violations.push(
-        `description is ${String(description.length)} characters, over ${String(maxDescription)}`
-      );
-    }
-    if (new RegExp("\\p{Extended_Pictographic}", "u").test(description)) {
-      violations.push("description contains an emoji");
-    }
-    if (/[–—]/.test(description)) {
-      violations.push("description contains an em or en dash");
-    }
-  }
-  if (settings.homepage.trim() === "") violations.push("homepage is empty");
-  if (settings.topics.length < minTopics) {
-    violations.push(
-      `${String(settings.topics.length)} topics, fewer than ${String(minTopics)}`
-    );
-  }
-  return violations;
-}
-function parseMergeMethods(value) {
-  const names = value.split(/[\s,]+/).filter(Boolean);
-  const chosen = /* @__PURE__ */ new Set();
-  for (const name of names.length > 0 ? names : ["squash"]) {
-    const method = methods.find((known) => known === name);
-    if (method === void 0) {
-      throw new Error(
-        `merge-methods must name squash, merge or rebase, got "${name}"`
-      );
-    }
-    chosen.add(method);
-  }
-  return methods.filter((method) => chosen.has(method));
-}
-function settingsPatch(current, standard) {
-  const squash = standard.mergeMethods.includes("squash");
-  const patch = {};
-  if (standard.deleteBranchOnMerge && !current.delete_branch_on_merge) {
-    patch.delete_branch_on_merge = true;
-  }
-  const wanted = {
-    allow_merge_commit: standard.mergeMethods.includes("merge"),
-    allow_rebase_merge: standard.mergeMethods.includes("rebase"),
-    allow_squash_merge: squash
-  };
-  if (current.allow_merge_commit !== wanted.allow_merge_commit) {
-    patch.allow_merge_commit = wanted.allow_merge_commit;
-  }
-  if (current.allow_rebase_merge !== wanted.allow_rebase_merge) {
-    patch.allow_rebase_merge = wanted.allow_rebase_merge;
-  }
-  if (current.allow_squash_merge !== wanted.allow_squash_merge) {
-    patch.allow_squash_merge = wanted.allow_squash_merge;
-  }
-  if (squash && current.squash_merge_commit_title !== "PR_TITLE") {
-    patch.squash_merge_commit_title = "PR_TITLE";
-  }
-  if (squash && current.squash_merge_commit_message !== "PR_BODY") {
-    patch.squash_merge_commit_message = "PR_BODY";
-  }
-  return patch;
 }
 
 // src/protect.ts
@@ -6185,18 +6222,21 @@ if (positionals.length === 0 && values.all !== true) {
   process.exit(1);
 }
 var apply = values.apply === true;
-var results = await run(createApi(token, owner), {
-  apply,
-  deleteBranchOnMerge: values["no-delete-branch-on-merge"] !== true,
-  deleteMergedBranches: values["delete-merged-branches"] === true,
-  mergeMethods: parseMergeMethods(values["merge-methods"] ?? ""),
-  minTopics: Number(values["min-topics"] ?? "3"),
-  name: values["ruleset-name"] ?? "protect-main",
-  repos: positionals,
-  requireMetadata: values["no-metadata"] !== true,
-  requirePullRequest: values["no-pull-request"] !== true,
-  samplePulls: Number(values["sample-pulls"] ?? "3")
-});
+var results = await run(
+  createApi(token, owner),
+  resolveOptions({
+    apply,
+    deleteBranchOnMerge: values["no-delete-branch-on-merge"] !== true,
+    deleteMergedBranches: values["delete-merged-branches"] === true,
+    mergeMethods: values["merge-methods"] ?? "",
+    minTopics: values["min-topics"] ?? "",
+    name: values["ruleset-name"] ?? "",
+    repos: positionals.join(" "),
+    requireMetadata: values["no-metadata"] !== true,
+    requirePullRequest: values["no-pull-request"] !== true,
+    samplePulls: values["sample-pulls"] ?? ""
+  })
+);
 for (const line of report(results, apply)) console.log(line);
 if (results.some((result) => result.error !== void 0)) process.exitCode = 1;
 if (values["no-fail-on-metadata"] !== true && results.some((result) => result.violations.length > 0)) {
