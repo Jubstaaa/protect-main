@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/Jubstaaa/protect-main/compare/v1.2.1...v1.3.0) (2026-11-29)
+
+
+### Features
+
+* enforce repository features, security features and Actions hardening ([#33](https://github.com/Jubstaaa/protect-main/issues/33)) ([8aab80b](https://github.com/Jubstaaa/protect-main/commit/8aab80b69002bff440605b5aa132cc2903f8b11b))
+
 ## [1.2.1](https://github.com/Jubstaaa/protect-main/compare/v1.2.0...v1.2.1) (2026-11-29)
 
 
