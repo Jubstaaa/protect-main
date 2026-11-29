@@ -1,8 +1,8 @@
 # protect-main
 
-Keep a branch ruleset in step with the checks your pull requests actually report, across every repository you own.
+Keep every repository in step with the account standard: a branch ruleset that matches the checks your pull requests actually report, the merge settings, the repository metadata and the stale branches.
 
-Branch protection rots. You set it up once, then a workflow gets renamed, a job becomes a matrix, a repository is created and nobody remembers. This runs on a schedule and fixes all three.
+Standards rot. You set them up once, then a workflow gets renamed, a job becomes a matrix, a repository is created and nobody remembers. This runs on a schedule and fixes all three.
 
 ## Usage
 
@@ -41,17 +41,37 @@ repositories, and as a personal access token the ones the account owns.
 
 ### Inputs
 
-| Input                  | Default                        |                                                                                                                               |
-| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `token`                | —                              | a token with **administration: write** on the repositories. `GITHUB_TOKEN` cannot do this and reaches only its own repository |
-| `owner`                | the running repository's owner | the account that owns the repositories                                                                                        |
-| `repos`                | all                            | repository names, whitespace or comma separated                                                                               |
-| `apply`                | `false`                        | write the ruleset; left false it only reports what it would do                                                                |
-| `require-pull-request` | `true`                         | require a pull request on the default branch                                                                                  |
-| `ruleset-name`         | `protect-main`                 | the ruleset it creates and keeps updated                                                                                      |
-| `sample-pulls`         | `3`                            | how many merged pull requests a check must appear in to become required                                                       |
+| Input                    | Default                        |                                                                                                                                                                            |
+| ------------------------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`                  | —                              | a token with **administration: write** on the repositories. `GITHUB_TOKEN` cannot do this and reaches only its own repository                                              |
+| `owner`                  | the running repository's owner | the account that owns the repositories                                                                                                                                     |
+| `repos`                  | all                            | repository names, whitespace or comma separated                                                                                                                            |
+| `apply`                  | `false`                        | write the ruleset; left false it only reports what it would do                                                                                                             |
+| `require-pull-request`   | `true`                         | require a pull request on the default branch                                                                                                                               |
+| `ruleset-name`           | `protect-main`                 | the ruleset it creates and keeps updated                                                                                                                                   |
+| `sample-pulls`           | `3`                            | how many merged pull requests a check must appear in to become required                                                                                                    |
+| `delete-branch-on-merge` | `true`                         | turn on the repository setting that deletes a branch once its pull request merges; written only when `apply` is true                                                       |
+| `merge-methods`          | `squash`                       | allowed merge methods, a comma list of `squash`, `merge` and `rebase`; written only when `apply` is true                                                                   |
+| `require-metadata`       | `true`                         | report a description that is empty, lacks a final period, passes 120 characters or holds an emoji or an em or en dash, an empty homepage, or too few topics; never written |
+| `min-topics`             | `3`                            | the fewest topics a repository needs when `require-metadata` is on                                                                                                         |
+| `fail-on-metadata`       | `true`                         | fail the job, after every repository is processed, when there are metadata violations                                                                                      |
+| `delete-merged-branches` | `false`                        | delete branches whose latest pull request is merged or closed; written only when `apply` is true                                                                           |
 
-It writes the same report to the job summary, and fails the job if any repository errored.
+It writes the same report to the job summary, and fails the job if any repository errored. The `metadata-violations` output holds the number of metadata violations.
+
+### Repository settings
+
+Besides the ruleset it checks each repository against the standard:
+
+- `delete_branch_on_merge` is turned on;
+- only the methods named in `merge-methods` stay allowed; `allow_auto_merge` is left alone. When squash is allowed, the squash commit uses the pull request title and body, so the title becomes the commit message;
+- with `apply` false these are only reported (`would update settings [...]`), with `apply` true they are written with one change to the repository.
+
+Metadata is never written: a violation shows as a `metadata:` line in the report and summary, and fails the run once every repository has been processed.
+
+### Stale branches
+
+With `delete-merged-branches: true` and `apply: true`, a branch is deleted when its latest pull request is merged or closed, nothing newer is open, and the branch still points at that pull request's last commit. The default branch, protected branches and branches with an open pull request are never deleted. A branch with commits that never reached a pull request, or that moved on after it, is kept and reported as `unmerged branch: <name> (<n> ahead)`. A branch with no pull request and nothing ahead of the default branch is left alone. Without `apply` it only reports `would delete branch: <name>`.
 
 ### The token
 
@@ -83,11 +103,11 @@ GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --all
 GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --apply my-repo other-repo
 ```
 
-Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name` and `--sample-pulls` match the action's inputs.
+Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name`, `--sample-pulls`, `--merge-methods`, `--min-topics` and `--delete-merged-branches` match the action's inputs; `--no-delete-branch-on-merge`, `--no-metadata` and `--no-fail-on-metadata` turn the matching input off.
 
 ## What it writes
 
-A ruleset named `protect-main` on each repository's default branch:
+Repository settings and branch deletions are described above. A ruleset named `protect-main` on each repository's default branch:
 
 - the branch cannot be deleted;
 - the branch cannot be force-pushed;
@@ -117,13 +137,14 @@ And it never weakens what is already there: if nothing is discovered — a new r
 
 ## Private repositories are never named
 
-The report names public repositories and only **counts** private ones:
+The report names public repositories and only **counts** private ones, findings included, so no private repository or branch name is published:
 
 ```
 acw-istanbul: updated [check, email-relay, image]
 configs: updated [check]
 9 private repositories: updated
 2 private repositories: created
+1 private repository: metadata violations
 ```
 
 That holds in the log, in the job summary and in the `report` output, and a
