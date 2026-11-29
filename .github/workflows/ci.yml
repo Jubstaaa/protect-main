@@ -13,6 +13,7 @@ jobs:
             knip: false
             jscpd: false
             depcruise: false
+            node-version-file: .node-version
 
     dist:
         runs-on: ubuntu-latest
