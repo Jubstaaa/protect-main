@@ -7,7 +7,7 @@ permissions:
     contents: read
 
 jobs:
-    check:
+    gate:
         uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@bbf771c39e028fce882239cb12d897e14decae60 # v2.6.0
         with:
             knip: false
@@ -34,3 +34,14 @@ jobs:
                       echo "::error::dist/ is stale. Run bun run build and commit the result."
                       exit 1
                   fi
+
+    check:
+        needs: [gate, dist]
+        if: ${{ !cancelled() }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        steps:
+            - env:
+                  GATE_RESULT: ${{ needs.gate.result }}
+                  DIST_RESULT: ${{ needs.dist.result }}
+              run: test "$GATE_RESULT" = success && test "$DIST_RESULT" = success
