@@ -35,4 +35,5 @@ jobs:
                   token: ${{ steps.app.outputs.token }}
                   apply: ${{ github.event_name == 'schedule' || inputs.apply }}
                   required-checks: check,title / title
+                  skip-repos: bishy_web,kral-sakir-web,playpark-web
                   delete-merged-branches: false
