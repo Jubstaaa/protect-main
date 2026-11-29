@@ -44,30 +44,66 @@ describe('createApi ahead', () => {
     })
 })
 
-describe('createApi checkRuns', () => {
-    it('lists job names of the runs on the commit, skipping skipped jobs', async () => {
+describe('createApi check verification', () => {
+    it('lists job names of the runs on a commit, skipping skipped jobs', async () => {
+        stubFetch(url =>
+            url.includes('/actions/runs?')
+                ? reply(200, { total_count: 1, workflow_runs: [{ id: 5 }] })
+                : reply(200, {
+                      jobs: [
+                          { conclusion: 'success', name: 'check / gate' },
+                          { conclusion: 'success', name: 'check' },
+                          { conclusion: 'skipped', name: 'auto-merge' },
+                      ],
+                      total_count: 3,
+                  })
+        )
+
+        const api = createApi('token', 'me')
+        expect(await api.checkRuns('app', 'abc')).toEqual([
+            'check / gate',
+            'check',
+        ])
+    })
+
+    it('reads the branch head from its latest workflow run without the commits API', async () => {
+        const calls: string[] = []
         stubFetch(url => {
-            if (url.includes('/commits/'))
-                return reply(200, { commit: {}, files: [], sha: 'abc' })
-            if (url.includes('/actions/runs?'))
-                return reply(200, {
-                    total_count: 1,
-                    workflow_runs: [{ id: 5 }],
-                })
+            calls.push(url)
             return reply(200, {
-                jobs: [
-                    { conclusion: 'success', name: 'check / gate' },
-                    { conclusion: 'success', name: 'check' },
-                    { conclusion: 'skipped', name: 'auto-merge' },
-                ],
-                total_count: 3,
+                total_count: 1,
+                workflow_runs: [{ head_sha: 'abc', id: 5 }],
             })
         })
 
         const api = createApi('token', 'me')
-        expect(await api.checkRuns('app', 'main')).toEqual([
-            'check / gate',
-            'check',
-        ])
+        expect(await api.branchHeads('app', 'main')).toEqual(['abc'])
+        const url = calls[0] ?? ''
+        expect(url).toContain('/actions/runs')
+        expect(url).toContain('branch=main')
+    })
+
+    it('a branch with no runs has no head', async () => {
+        stubFetch(() => reply(200, { total_count: 0, workflow_runs: [] }))
+
+        const api = createApi('token', 'me')
+        expect(await api.branchHeads('app', 'main')).toEqual([])
+    })
+
+    it('takes the latest open and the latest merged pull request heads', async () => {
+        const calls: string[] = []
+        stubFetch(url => {
+            calls.push(url)
+            return url.includes('state=open')
+                ? reply(200, [{ head: { sha: 'o1' }, merged_at: null }])
+                : reply(200, [
+                      { head: { sha: 'x1' }, merged_at: null },
+                      { head: { sha: 'm1' }, merged_at: '2026-01-01' },
+                  ])
+        })
+
+        const api = createApi('token', 'me')
+        expect(await api.latestPullHeads('app')).toEqual(['o1', 'm1'])
+        expect(calls.some(url => url.includes('/commits'))).toBe(false)
     })
 })

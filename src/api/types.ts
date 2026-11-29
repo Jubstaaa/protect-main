@@ -4,8 +4,9 @@ import type { RepoSettings, SettingsPatch } from '../settings.js'
 export interface Api {
     ahead: (repo: string, base: string, head: string) => Promise<number>
     branches: (repo: string) => Promise<Branch[]>
+    branchHeads: (repo: string, branch: string) => Promise<string[]>
     branchPulls: (repo: string, branch: string) => Promise<BranchPull[]>
-    checkRuns: (repo: string, ref: string) => Promise<string[]>
+    checkRuns: (repo: string, sha: string) => Promise<string[]>
     deleteBranch: (repo: string, branch: string) => Promise<void>
     latestPullHeads: (repo: string) => Promise<string[]>
     ownRepos: () => Promise<RepoRef[]>

@@ -25,7 +25,8 @@ const required: Options = { ...options, requiredChecks: ['check'] }
 describe('protect', () => {
     test('creates a ruleset where there is none', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['check'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check'] },
         })
         const result = await protect(api, 'app', false, required, 'main')
         expect(result).toEqual({
@@ -47,7 +48,8 @@ describe('protect', () => {
 
     test('updates the ruleset it already created', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['check'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check'] },
             rulesets: { app: [{ id: 7, name: 'protect-main' }] },
         })
         const result = await protect(api, 'app', false, required, 'main')
@@ -57,7 +59,8 @@ describe('protect', () => {
 
     test('a dry run writes nothing', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['check'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check'] },
         })
         const result = await protect(
             api,
@@ -72,7 +75,8 @@ describe('protect', () => {
 
     test('the required checks do not depend on what pull requests ran', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['check', 'auto-merge'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check', 'auto-merge'] },
         })
         await protect(api, 'app', false, required, 'main')
         expect(JSON.stringify(written[0]?.body)).not.toContain('auto-merge')
@@ -90,7 +94,8 @@ describe('protect', () => {
 
     test('a required check nobody reported leaves the ruleset untouched', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['build'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['build'] },
             heads: { app: ['abc'] },
             rulesets: { app: [{ id: 7, name: 'protect-main' }] },
         })
@@ -101,7 +106,8 @@ describe('protect', () => {
 
     test('every required name must exist, not just one', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['check'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check'] },
         })
         const result = await protect(
             api,
@@ -125,7 +131,8 @@ describe('protect', () => {
 
     test('strict-checks is passed to the ruleset', async () => {
         const { api, written } = fakeApi({
-            checks: { 'app@main': ['check'] },
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check'] },
         })
         await protect(
             api,
@@ -182,7 +189,7 @@ describe('run', () => {
 describe('read failures', () => {
     test('a repository whose checks cannot be read is reported, not quietly left alone', async () => {
         const { api, written } = fakeApi({ repos: ['locked'] })
-        api.checkRuns = () =>
+        api.branchHeads = () =>
             Promise.reject(new Error('403 Resource not accessible'))
         const [result] = await run(api, required)
         expect(result?.error).toContain('403')

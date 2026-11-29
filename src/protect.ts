@@ -152,8 +152,11 @@ async function reportedChecks(
     required: string[]
 ): Promise<Set<string>> {
     if (required.length === 0) return new Set()
-    const refs = [defaultBranch, ...(await api.latestPullHeads(repo))]
-    const names = await Promise.all(refs.map(ref => api.checkRuns(repo, ref)))
+    const shas = [
+        ...(await api.branchHeads(repo, defaultBranch)),
+        ...(await api.latestPullHeads(repo)),
+    ]
+    const names = await Promise.all(shas.map(sha => api.checkRuns(repo, sha)))
 
     return new Set(names.flat())
 }

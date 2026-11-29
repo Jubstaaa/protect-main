@@ -4,17 +4,21 @@ import type { Api } from './types.js'
 export function pullsApi(
     octokit: Client,
     owner: string
-): Pick<Api, 'checkRuns' | 'latestPullHeads'> {
+): Pick<Api, 'branchHeads' | 'checkRuns' | 'latestPullHeads'> {
     return {
-        checkRuns: async (repo, ref) => {
-            const { data: commit } = await octokit.repos.getCommit({
+        branchHeads: async (repo, branch) => {
+            const { data } = await octokit.actions.listWorkflowRunsForRepo({
+                branch,
                 owner,
                 per_page: 1,
-                ref,
                 repo,
             })
+
+            return data.workflow_runs.map(run => run.head_sha)
+        },
+        checkRuns: async (repo, sha) => {
             const { data } = await octokit.actions.listWorkflowRunsForRepo({
-                head_sha: commit.sha,
+                head_sha: sha,
                 owner,
                 per_page: 20,
                 repo,

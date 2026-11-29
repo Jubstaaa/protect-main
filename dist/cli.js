@@ -5703,15 +5703,18 @@ function createClient(token2) {
 // src/api/pulls.ts
 function pullsApi(octokit, owner2) {
   return {
-    checkRuns: async (repo, ref) => {
-      const { data: commit } = await octokit.repos.getCommit({
+    branchHeads: async (repo, branch) => {
+      const { data } = await octokit.actions.listWorkflowRunsForRepo({
+        branch,
         owner: owner2,
         per_page: 1,
-        ref,
         repo
       });
+      return data.workflow_runs.map((run2) => run2.head_sha);
+    },
+    checkRuns: async (repo, sha) => {
       const { data } = await octokit.actions.listWorkflowRunsForRepo({
-        head_sha: commit.sha,
+        head_sha: sha,
         owner: owner2,
         per_page: 20,
         repo
@@ -6092,8 +6095,11 @@ async function enforce(api, result, current, options) {
 }
 async function reportedChecks(api, repo, defaultBranch, required) {
   if (required.length === 0) return /* @__PURE__ */ new Set();
-  const refs = [defaultBranch, ...await api.latestPullHeads(repo)];
-  const names2 = await Promise.all(refs.map((ref) => api.checkRuns(repo, ref)));
+  const shas = [
+    ...await api.branchHeads(repo, defaultBranch),
+    ...await api.latestPullHeads(repo)
+  ];
+  const names2 = await Promise.all(shas.map((sha) => api.checkRuns(repo, sha)));
   return new Set(names2.flat());
 }
 

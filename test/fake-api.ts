@@ -18,6 +18,7 @@ export const compliant: RepoSettings = {
 export interface FakeState {
     ahead?: Record<string, number>
     branches?: Record<string, Branch[]>
+    branchHeads?: Record<string, string>
     checks?: Record<string, string[]>
     failOn?: string[]
     heads?: Record<string, string[]>
@@ -52,6 +53,11 @@ export function fakeApi(state: FakeState): {
         ahead: (repo, _base, head) =>
             Promise.resolve(state.ahead?.[`${repo}@${head}`] ?? 0),
         branches: repo => Promise.resolve(state.branches?.[repo] ?? []),
+        branchHeads: (repo, branch) => {
+            const sha = state.branchHeads?.[`${repo}@${branch}`]
+
+            return Promise.resolve(sha === undefined ? [] : [sha])
+        },
         branchPulls: (repo, branch) =>
             Promise.resolve(state.pulls?.[`${repo}@${branch}`] ?? []),
         checkRuns: (repo, ref) =>
