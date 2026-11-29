@@ -7,9 +7,13 @@ import { format, report, summary } from '../src/summary.js'
 function result(over: Partial<Result> = {}): Result {
     return {
         action: 'update',
+        branches: [],
         checks: ['check'],
         private: false,
         repo: 'app',
+        settings: [],
+        unmerged: [],
+        violations: [],
         ...over,
     }
 }
@@ -107,6 +111,66 @@ describe('report', () => {
     })
 })
 
+describe('report findings', () => {
+    test('each finding is its own line after the unchanged repository line', () => {
+        expect(
+            report(
+                [
+                    result({
+                        branches: ['old'],
+                        settings: ['allow_merge_commit'],
+                        unmerged: ['wip (2 ahead)'],
+                        violations: ['homepage is empty'],
+                    }),
+                ],
+                true
+            )
+        ).toEqual([
+            'app: updated [check]',
+            'app: updated settings [allow_merge_commit]',
+            'app: metadata: homepage is empty',
+            'app: deleted branch: old',
+            'app: unmerged branch: wip (2 ahead)',
+        ])
+    })
+
+    test('a dry run says would', () => {
+        expect(
+            report(
+                [
+                    result({
+                        branches: ['old'],
+                        settings: ['allow_merge_commit'],
+                    }),
+                ],
+                false
+            )
+        ).toEqual([
+            'app: would update [check]',
+            'app: would update settings [allow_merge_commit]',
+            'app: would delete branch: old',
+        ])
+    })
+
+    test('private findings are counted and never name a repository or branch', () => {
+        const lines = report(
+            [
+                result({
+                    branches: ['secret-branch'],
+                    private: true,
+                    repo: 'top-secret',
+                    unmerged: ['secret-wip (1 ahead)'],
+                    violations: ['homepage is empty'],
+                }),
+            ],
+            true
+        )
+        expect(lines).toContain('1 private repository: metadata violations')
+        expect(lines).toContain('1 private repository: merged branches deleted')
+        expect(lines.join('\n')).not.toMatch(/secret|top-secret/)
+    })
+})
+
 describe('summary', () => {
     test('is a heading and one bullet per line', () => {
         expect(
@@ -118,7 +182,7 @@ describe('summary', () => {
                 true
             )
         ).toBe(
-            '## Branch protection\n\n- one: created [check]\n- two: updated [no required checks]\n'
+            '## Repository standard\n\n- one: created [check]\n- two: updated [no required checks]\n'
         )
     })
 

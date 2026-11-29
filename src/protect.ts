@@ -1,14 +1,18 @@
 import type { Api } from './api.js'
+import type { Standard } from './settings.js'
 
+import { cleanBranches } from './branches.js'
 import {
     buildRuleset,
     existingChecks,
     intersect,
     reportedChecks,
 } from './rules.js'
+import { metadataViolations, settingsPatch } from './settings.js'
 
-export interface Options {
+export interface Options extends Standard {
     apply: boolean
+    deleteMergedBranches: boolean
     name: string
     repos: string[]
     requirePullRequest: boolean
@@ -17,10 +21,14 @@ export interface Options {
 
 export interface Result {
     action: 'create' | 'update'
+    branches: string[]
     checks: string[]
     error?: string
     private: boolean
     repo: string
+    settings: string[]
+    unmerged: string[]
+    violations: string[]
 }
 
 export async function discoverChecks(
@@ -67,9 +75,13 @@ export async function protect(
 
     return {
         action: found ? 'update' : 'create',
+        branches: [],
         checks,
         private: isPrivate,
         repo,
+        settings: [],
+        unmerged: [],
+        violations: [],
     }
 }
 
@@ -82,17 +94,55 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
 
     for (const { name, private: isPrivate } of repos) {
         try {
-            results.push(await protect(api, name, isPrivate, options))
+            const protectedRepo = await protect(api, name, isPrivate, options)
+            results.push(await enforce(api, protectedRepo, options))
         } catch (error) {
             results.push({
                 action: 'update',
+                branches: [],
                 checks: [],
                 error: error instanceof Error ? error.message : String(error),
                 private: isPrivate,
                 repo: name,
+                settings: [],
+                unmerged: [],
+                violations: [],
             })
         }
     }
 
     return results
+}
+
+async function enforce(
+    api: Api,
+    result: Result,
+    options: Options
+): Promise<Result> {
+    const current = await api.settings(result.repo)
+    const patch = settingsPatch(current, options)
+    const changed = Object.keys(patch)
+
+    if (options.apply && changed.length > 0) {
+        await api.updateSettings(result.repo, patch)
+    }
+
+    const cleanup = options.deleteMergedBranches
+        ? await cleanBranches(
+              api,
+              result.repo,
+              current.default_branch,
+              options.apply
+          )
+        : { removed: [], unmerged: [] }
+
+    return {
+        ...result,
+        branches: cleanup.removed,
+        settings: changed,
+        unmerged: cleanup.unmerged,
+        violations: options.requireMetadata
+            ? metadataViolations(current, options.minTopics)
+            : [],
+    }
 }

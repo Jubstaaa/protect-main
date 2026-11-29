@@ -7,8 +7,13 @@ import { actionsRun, fakeApi } from './fake-api.js'
 
 const options: Options = {
     apply: true,
+    deleteBranchOnMerge: true,
+    deleteMergedBranches: false,
+    mergeMethods: ['squash'],
+    minTopics: 3,
     name: 'protect-main',
     repos: [],
+    requireMetadata: true,
     requirePullRequest: true,
     samplePulls: 3,
 }
@@ -51,9 +56,13 @@ describe('protect', () => {
         const result = await protect(api, 'app', false, options)
         expect(result).toEqual({
             action: 'create',
+            branches: [],
             checks: ['check'],
             private: false,
             repo: 'app',
+            settings: [],
+            unmerged: [],
+            violations: [],
         })
         expect(written[0]?.id).toBeUndefined()
     })
