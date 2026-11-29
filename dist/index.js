@@ -21047,6 +21047,43 @@ function settingsPatch(current, standard) {
   return patch;
 }
 
+// src/options.ts
+var DEFAULT_NAME = "protect-main";
+var DEFAULT_MIN_TOPICS = "3";
+var DEFAULT_SAMPLE_PULLS = "3";
+function resolveOptions(raw) {
+  return {
+    apply: raw.apply,
+    deleteBranchOnMerge: raw.deleteBranchOnMerge,
+    deleteMergedBranches: raw.deleteMergedBranches,
+    mergeMethods: parseMergeMethods(raw.mergeMethods),
+    minTopics: wholeNumber(
+      "min-topics",
+      raw.minTopics,
+      DEFAULT_MIN_TOPICS,
+      0
+    ),
+    name: raw.name || DEFAULT_NAME,
+    repos: raw.repos.split(/[\s,]+/).filter(Boolean),
+    requireMetadata: raw.requireMetadata,
+    requirePullRequest: raw.requirePullRequest,
+    samplePulls: wholeNumber(
+      "sample-pulls",
+      raw.samplePulls,
+      DEFAULT_SAMPLE_PULLS,
+      1
+    )
+  };
+}
+function wholeNumber(label, raw, fallback, minimum) {
+  const value = Number(raw || fallback);
+  if (!Number.isInteger(value) || value < minimum) {
+    const kind = minimum > 0 ? "a positive whole number" : "a whole number";
+    throw new Error(`${label} must be ${kind}, got "${raw}"`);
+  }
+  return value;
+}
+
 // src/inputs.ts
 function readInputs() {
   const token = getInput("token", { required: true });
@@ -21056,31 +21093,23 @@ function readInputs() {
       "owner is required when the action runs outside a repository"
     );
   }
-  const samplePulls = Number(getInput("sample-pulls") || "3");
-  if (!Number.isInteger(samplePulls) || samplePulls < 1) {
-    throw new Error(
-      `sample-pulls must be a positive whole number, got "${getInput("sample-pulls")}"`
-    );
-  }
-  const minTopics = Number(getInput("min-topics") || "3");
-  if (!Number.isInteger(minTopics) || minTopics < 0) {
-    throw new Error(
-      `min-topics must be a whole number, got "${getInput("min-topics")}"`
-    );
-  }
   return {
-    apply: getBooleanInput("apply"),
-    deleteBranchOnMerge: getBooleanInput("delete-branch-on-merge"),
-    deleteMergedBranches: getBooleanInput("delete-merged-branches"),
+    ...resolveOptions({
+      apply: getBooleanInput("apply"),
+      deleteBranchOnMerge: getBooleanInput("delete-branch-on-merge"),
+      deleteMergedBranches: getBooleanInput(
+        "delete-merged-branches"
+      ),
+      mergeMethods: getInput("merge-methods"),
+      minTopics: getInput("min-topics"),
+      name: getInput("ruleset-name"),
+      repos: getInput("repos"),
+      requireMetadata: getBooleanInput("require-metadata"),
+      requirePullRequest: getBooleanInput("require-pull-request"),
+      samplePulls: getInput("sample-pulls")
+    }),
     failOnMetadata: getBooleanInput("fail-on-metadata"),
-    mergeMethods: parseMergeMethods(getInput("merge-methods")),
-    minTopics,
-    name: getInput("ruleset-name") || "protect-main",
     owner,
-    repos: getInput("repos").split(/[\s,]+/).filter(Boolean),
-    requireMetadata: getBooleanInput("require-metadata"),
-    requirePullRequest: getBooleanInput("require-pull-request"),
-    samplePulls,
     token
   };
 }
