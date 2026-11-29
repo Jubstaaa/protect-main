@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.0](https://github.com/Jubstaaa/protect-main/compare/v1.1.1...v1.2.0) (2026-11-29)
+
+
+### Features
+
+* enforce repository settings and branch cleanup ([#19](https://github.com/Jubstaaa/protect-main/issues/19)) ([c0d26b3](https://github.com/Jubstaaa/protect-main/commit/c0d26b33d646eb3b5f7d925407ae0add5fe64339))
+* make the required checks a static standard ([#25](https://github.com/Jubstaaa/protect-main/issues/25)) ([ae0b4ee](https://github.com/Jubstaaa/protect-main/commit/ae0b4eef44689336e79d8192aabcb74c183320c9))
+
+
+### Bug Fixes
+
+* share one option resolver between the action and the CLI ([#22](https://github.com/Jubstaaa/protect-main/issues/22)) ([4e59101](https://github.com/Jubstaaa/protect-main/commit/4e59101303f46134f52c9b804df5c096895b0bee))
+
 ## [1.1.1](https://github.com/Jubstaaa/protect-main/compare/v1.1.0...v1.1.1) (2026-11-28)
 
 
