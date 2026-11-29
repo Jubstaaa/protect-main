@@ -5740,11 +5740,13 @@ function hardeningApi(octokit, owner2) {
         await octokit.request(
           "PUT /repos/{owner}/{repo}/actions/permissions",
           {
-            allowed_actions: current.allowed_actions,
-            enabled: true,
+            ...current.allowed_actions && {
+              allowed_actions: current.allowed_actions
+            },
+            enabled: patch.actions_enabled ?? current.enabled,
             owner: owner2,
             repo,
-            sha_pinning_required: true
+            sha_pinning_required: patch.sha_pinning_required ?? current.sha_pinning_required
           }
         );
       }
@@ -5752,8 +5754,8 @@ function hardeningApi(octokit, owner2) {
         await octokit.request(
           "PUT /repos/{owner}/{repo}/actions/permissions/workflow",
           {
-            can_approve_pull_request_reviews: false,
-            default_workflow_permissions: "read",
+            can_approve_pull_request_reviews: patch.can_approve_pull_request_reviews ?? current.can_approve_pull_request_reviews,
+            default_workflow_permissions: patch.default_workflow_permissions ?? current.default_workflow_permissions,
             owner: owner2,
             repo
           }
@@ -6198,6 +6200,7 @@ async function run(api, options) {
   const repos = listed.filter(({ name }) => !skipped.has(name.toLowerCase()));
   const results2 = [];
   for (const { name, private: isPrivate } of repos) {
+    const applied = [];
     try {
       const current = await api.settings(name);
       const protectedRepo = await protect(
@@ -6207,10 +6210,16 @@ async function run(api, options) {
         options,
         current.default_branch
       );
-      results2.push(await enforce(api, protectedRepo, current, options));
+      if (options.apply && protectedRepo.action !== "skip") {
+        applied.push("ruleset");
+      }
+      results2.push(
+        await enforce(api, protectedRepo, current, options, applied)
+      );
     } catch (error) {
       results2.push({
-        action: "update",
+        action: "error",
+        applied,
         branches: [],
         checks: [],
         error: error instanceof Error ? error.message : String(error),
@@ -6226,14 +6235,17 @@ async function run(api, options) {
   }
   return results2;
 }
-async function enforce(api, result, current, options) {
+async function enforce(api, result, current, options, applied) {
   const patch = settingsPatch(current, options);
   const changed = Object.keys(patch);
   if (options.apply && changed.length > 0) {
     await api.updateSettings(result.repo, patch);
+    applied.push(...changed);
   }
   const security = await enforceSecurity(api, result.repo, current, options);
+  applied.push(...security.changed);
   const actions = await enforceActions(api, result.repo, options);
+  applied.push(...actions);
   changed.push(...security.changed, ...actions);
   const cleanup = options.deleteMergedBranches ? await cleanBranches(
     api,
@@ -6283,7 +6295,7 @@ async function reportedChecks(api, repo, defaultBranch, required) {
 function format(result, apply2) {
   const name = result.private ? "a private repository" : result.repo;
   if (result.error !== void 0) {
-    return `${name}: ${redact(result.error, result)}`;
+    return `${name}: ${redact(failureOf(result), result)}`;
   }
   return `${name}: ${verb(result.action, apply2)} [${checksOf(result)}]`;
 }
@@ -6304,7 +6316,7 @@ function report(results2, apply2) {
   const failures = /* @__PURE__ */ new Map();
   for (const result of hidden) {
     if (result.error === void 0) continue;
-    const message = redact(result.error, result);
+    const message = redact(failureOf(result), result);
     failures.set(message, (failures.get(message) ?? 0) + 1);
   }
   for (const [message, count] of failures) {
@@ -6341,6 +6353,11 @@ function details(result, apply2) {
     lines.push(`${result.repo}: unmerged branch: ${branch}`);
   }
   return lines;
+}
+function failureOf(result) {
+  const applied = result.applied ?? [];
+  const error = result.error ?? "";
+  return applied.length > 0 ? `${error} (already applied: ${applied.join(", ")})` : error;
 }
 function hiddenFindings(hidden, apply2) {
   const quiet = hidden.filter((result) => result.error === void 0);
@@ -6380,6 +6397,7 @@ function redact(message, result) {
   return message.replaceAll(result.repo, "<redacted>");
 }
 function verb(action, apply2) {
+  if (action === "error") return "failed";
   if (action === "skip") return "ruleset left untouched";
   if (!apply2) return `would ${action}`;
   return action === "create" ? "created" : "updated";

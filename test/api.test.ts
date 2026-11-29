@@ -159,6 +159,32 @@ describe('createApi hardening', () => {
         })
     })
 
+    it('sends the patch values for the workflow permissions', async () => {
+        const fetchMock = stubFetch(() => new Response(null, { status: 204 }))
+        await createApi('token', 'me').updateActions(
+            'app',
+            {
+                can_approve_pull_request_reviews: false,
+                default_workflow_permissions: 'read',
+            },
+            {
+                allowed_actions: 'all',
+                can_approve_pull_request_reviews: true,
+                default_workflow_permissions: 'write',
+                enabled: true,
+                sha_pinning_required: true,
+            }
+        )
+        const init = fetchMock.mock.calls[0] as unknown as [
+            unknown,
+            { body: string },
+        ]
+        expect(JSON.parse(init[1].body)).toEqual({
+            can_approve_pull_request_reviews: false,
+            default_workflow_permissions: 'read',
+        })
+    })
+
     it('reads vulnerability alerts as on for 204 and off for 404', async () => {
         stubFetch(() => new Response(null, { status: 204 }))
         expect(await createApi('token', 'me').vulnerabilityAlerts('app')).toBe(

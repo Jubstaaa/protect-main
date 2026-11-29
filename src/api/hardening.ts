@@ -62,11 +62,15 @@ export function hardeningApi(
                 await octokit.request(
                     'PUT /repos/{owner}/{repo}/actions/permissions',
                     {
-                        allowed_actions: current.allowed_actions as never,
-                        enabled: true,
+                        ...(current.allowed_actions && {
+                            allowed_actions: current.allowed_actions,
+                        }),
+                        enabled: patch.actions_enabled ?? current.enabled,
                         owner,
                         repo,
-                        sha_pinning_required: true,
+                        sha_pinning_required:
+                            patch.sha_pinning_required ??
+                            current.sha_pinning_required,
                     }
                 )
             }
@@ -77,8 +81,12 @@ export function hardeningApi(
                 await octokit.request(
                     'PUT /repos/{owner}/{repo}/actions/permissions/workflow',
                     {
-                        can_approve_pull_request_reviews: false,
-                        default_workflow_permissions: 'read',
+                        can_approve_pull_request_reviews:
+                            patch.can_approve_pull_request_reviews ??
+                            current.can_approve_pull_request_reviews,
+                        default_workflow_permissions:
+                            patch.default_workflow_permissions ??
+                            current.default_workflow_permissions,
                         owner,
                         repo,
                     }

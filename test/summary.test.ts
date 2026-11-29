@@ -60,6 +60,19 @@ describe('format', () => {
         ])
     })
 
+    test('an error row lists the changes that were already applied', () => {
+        expect(
+            format(
+                result({
+                    action: 'error',
+                    applied: ['ruleset'],
+                    error: 'denied',
+                }),
+                true
+            )
+        ).toBe('app: denied (already applied: ruleset)')
+    })
+
     test('an error replaces the report for that repository', () => {
         expect(format(result({ error: 'denied' }), true)).toBe('app: denied')
     })
