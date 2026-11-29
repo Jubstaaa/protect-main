@@ -1351,6 +1351,100 @@ var require_light = __commonJS({
 // src/cli.ts
 import { parseArgs } from "node:util";
 
+// node_modules/@octokit/request-error/dist-src/index.js
+var RequestError = class extends Error {
+  name;
+  /**
+   * http status code
+   */
+  status;
+  /**
+   * Request options that lead to the error.
+   */
+  request;
+  /**
+   * Response object if a response was received
+   */
+  response;
+  constructor(message, statusCode, options) {
+    super(message, { cause: options.cause });
+    this.name = "HttpError";
+    this.status = Number.parseInt(statusCode);
+    if (Number.isNaN(this.status)) {
+      this.status = 0;
+    }
+    if ("response" in options) {
+      this.response = options.response;
+    }
+    const requestCopy = Object.assign({}, options.request);
+    if (options.request.headers.authorization) {
+      requestCopy.headers = Object.assign({}, options.request.headers, {
+        authorization: options.request.headers.authorization.replace(
+          /(?<! ) .*$/,
+          " [REDACTED]"
+        )
+      });
+    }
+    requestCopy.url = requestCopy.url.replace(/\bclient_secret=\w+/g, "client_secret=[REDACTED]").replace(/\baccess_token=\w+/g, "access_token=[REDACTED]");
+    this.request = requestCopy;
+  }
+};
+
+// src/api/branches.ts
+function branchesApi(octokit, owner2) {
+  return {
+    ahead: async (repo, base, head) => {
+      try {
+        const { data } = await octokit.repos.compareCommitsWithBasehead(
+          { basehead: `${base}...${head}`, owner: owner2, per_page: 1, repo }
+        );
+        return data.ahead_by;
+      } catch (error) {
+        if (!(error instanceof RequestError) || error.status !== 404)
+          throw error;
+        const commits = await octokit.paginate(
+          octokit.repos.listCommits,
+          { owner: owner2, per_page: 100, repo, sha: head }
+        );
+        return commits.length;
+      }
+    },
+    branches: async (repo) => {
+      const branches = await octokit.paginate(
+        octokit.repos.listBranches,
+        { owner: owner2, per_page: 100, repo }
+      );
+      return branches.map((branch) => ({
+        name: branch.name,
+        protected: branch.protected,
+        sha: branch.commit.sha
+      }));
+    },
+    branchPulls: async (repo, branch) => {
+      const { data } = await octokit.pulls.list({
+        direction: "desc",
+        head: `${owner2}:${branch}`,
+        owner: owner2,
+        per_page: 100,
+        repo,
+        sort: "created",
+        state: "all"
+      });
+      return data.map((pull) => ({
+        headSha: pull.head.sha,
+        open: pull.state === "open"
+      }));
+    },
+    deleteBranch: async (repo, branch) => {
+      await octokit.git.deleteRef({
+        owner: owner2,
+        ref: `heads/${branch}`,
+        repo
+      });
+    }
+  };
+}
+
 // node_modules/@octokit/plugin-throttling/dist-bundle/index.js
 var import_light = __toESM(require_light(), 1);
 var VERSION = "0.0.0-development";
@@ -2529,45 +2623,6 @@ var JSONParse = (text, reviver) => {
       return applyReviverIteratively(parsed, reviver);
     }
     throw error;
-  }
-};
-
-// node_modules/@octokit/request-error/dist-src/index.js
-var RequestError = class extends Error {
-  name;
-  /**
-   * http status code
-   */
-  status;
-  /**
-   * Request options that lead to the error.
-   */
-  request;
-  /**
-   * Response object if a response was received
-   */
-  response;
-  constructor(message, statusCode, options) {
-    super(message, { cause: options.cause });
-    this.name = "HttpError";
-    this.status = Number.parseInt(statusCode);
-    if (Number.isNaN(this.status)) {
-      this.status = 0;
-    }
-    if ("response" in options) {
-      this.response = options.response;
-    }
-    const requestCopy = Object.assign({}, options.request);
-    if (options.request.headers.authorization) {
-      requestCopy.headers = Object.assign({}, options.request.headers, {
-        authorization: options.request.headers.authorization.replace(
-          /(?<! ) .*$/,
-          " [REDACTED]"
-        )
-      });
-    }
-    requestCopy.url = requestCopy.url.replace(/\bclient_secret=\w+/g, "client_secret=[REDACTED]").replace(/\baccess_token=\w+/g, "access_token=[REDACTED]");
-    this.request = requestCopy;
   }
 };
 
@@ -5633,65 +5688,21 @@ var Octokit2 = Octokit.plugin(requestLog, legacyRestEndpointMethods, paginateRes
   }
 );
 
-// src/api.ts
+// src/api/client.ts
 var Throttled = Octokit2.plugin(throttling);
-function createApi(token2, owner2) {
-  const octokit = new Throttled({
+function createClient(token2) {
+  return new Throttled({
     auth: token2,
     throttle: {
-      onRateLimit: (retryAfter, options, _octokit, retryCount) => retryCount < 2,
-      onSecondaryRateLimit: (retryAfter, options, _octokit, retryCount) => retryCount < 2
+      onRateLimit: (_after, _options, _octokit, retryCount) => retryCount < 2,
+      onSecondaryRateLimit: (_after, _options, _octokit, retryCount) => retryCount < 2
     }
   });
+}
+
+// src/api/pulls.ts
+function pullsApi(octokit, owner2) {
   return {
-    ahead: async (repo, base, head) => {
-      try {
-        const { data } = await octokit.repos.compareCommitsWithBasehead(
-          { basehead: `${base}...${head}`, owner: owner2, per_page: 1, repo }
-        );
-        return data.ahead_by;
-      } catch (error) {
-        if (error.status !== 404) throw error;
-        const commits = await octokit.paginate(
-          octokit.repos.listCommits,
-          { owner: owner2, per_page: 100, repo, sha: head }
-        );
-        return commits.length;
-      }
-    },
-    branches: async (repo) => {
-      const branches = await octokit.paginate(
-        octokit.repos.listBranches,
-        { owner: owner2, per_page: 100, repo }
-      );
-      return branches.map((branch) => ({
-        name: branch.name,
-        protected: branch.protected,
-        sha: branch.commit.sha
-      }));
-    },
-    branchPulls: async (repo, branch) => {
-      const { data } = await octokit.pulls.list({
-        direction: "desc",
-        head: `${owner2}:${branch}`,
-        owner: owner2,
-        per_page: 100,
-        repo,
-        sort: "created",
-        state: "all"
-      });
-      return data.map((pull) => ({
-        headSha: pull.head.sha,
-        open: pull.state === "open"
-      }));
-    },
-    deleteBranch: async (repo, branch) => {
-      await octokit.git.deleteRef({
-        owner: owner2,
-        ref: `heads/${branch}`,
-        repo
-      });
-    },
     jobs: async (repo, sha) => {
       const { data } = await octokit.actions.listWorkflowRunsForRepo({
         head_sha: sha,
@@ -5721,7 +5732,13 @@ function createApi(token2, owner2) {
         state: "closed"
       });
       return data.filter((pull) => pull.merged_at !== null).map((pull) => pull.head.sha);
-    },
+    }
+  };
+}
+
+// src/api/repos.ts
+function reposApi(octokit, owner2) {
+  return {
     ownRepos: async () => {
       const repos = await installationRepos(octokit).catch(
         async () => await octokit.paginate(
@@ -5732,22 +5749,6 @@ function createApi(token2, owner2) {
       return repos.filter((repo) => !repo.archived && !repo.fork).filter(
         (repo) => repo.owner.login.toLowerCase() === owner2.toLowerCase()
       ).map((repo) => ({ name: repo.name, private: repo.private })).sort((left, right) => left.name.localeCompare(right.name));
-    },
-    ruleset: async (repo, id) => {
-      const response = await octokit.request(
-        "GET /repos/{owner}/{repo}/rulesets/{id}",
-        { id, owner: owner2, repo }
-      );
-      const ruleset = response.data;
-      return ruleset;
-    },
-    rulesets: async (repo) => {
-      const response = await octokit.request(
-        "GET /repos/{owner}/{repo}/rulesets",
-        { owner: owner2, repo }
-      );
-      const rulesets = response.data;
-      return rulesets;
     },
     settings: async (repo) => {
       const { data } = await octokit.repos.get({ owner: owner2, repo });
@@ -5774,6 +5775,33 @@ function createApi(token2, owner2) {
         refs.push({ name, private: data.private });
       }
       return refs;
+    }
+  };
+}
+async function installationRepos(octokit) {
+  return octokit.paginate(octokit.apps.listReposAccessibleToInstallation, {
+    per_page: 100
+  });
+}
+
+// src/api/rulesets.ts
+function rulesetsApi(octokit, owner2) {
+  return {
+    ruleset: async (repo, id) => {
+      const response = await octokit.request(
+        "GET /repos/{owner}/{repo}/rulesets/{id}",
+        { id, owner: owner2, repo }
+      );
+      const ruleset = response.data;
+      return ruleset;
+    },
+    rulesets: async (repo) => {
+      const response = await octokit.request(
+        "GET /repos/{owner}/{repo}/rulesets",
+        { owner: owner2, repo }
+      );
+      const rulesets = response.data;
+      return rulesets;
     },
     write: async (repo, body, id) => {
       await octokit.request(
@@ -5783,10 +5811,16 @@ function createApi(token2, owner2) {
     }
   };
 }
-async function installationRepos(octokit) {
-  return octokit.paginate(octokit.apps.listReposAccessibleToInstallation, {
-    per_page: 100
-  });
+
+// src/api.ts
+function createApi(token2, owner2) {
+  const octokit = createClient(token2);
+  return {
+    ...branchesApi(octokit, owner2),
+    ...pullsApi(octokit, owner2),
+    ...reposApi(octokit, owner2),
+    ...rulesetsApi(octokit, owner2)
+  };
 }
 
 // src/settings.ts
@@ -6210,15 +6244,15 @@ if (values["no-fail-on-metadata"] !== true && results.some((result) => result.vi
 }
 /*! Bundled license information:
 
+@octokit/request-error/dist-src/index.js:
+  (* v8 ignore else -- @preserve -- Bug with vitest coverage where it sees an else branch that doesn't exist *)
+
 content-type/dist/index.js:
   (*!
    * content-type
    * Copyright(c) 2015 Douglas Christopher Wilson
    * MIT Licensed
    *)
-
-@octokit/request-error/dist-src/index.js:
-  (* v8 ignore else -- @preserve -- Bug with vitest coverage where it sees an else branch that doesn't exist *)
 
 @octokit/request/dist-bundle/index.js:
   (* v8 ignore next -- @preserve *)
