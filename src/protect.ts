@@ -2,6 +2,7 @@ import type { Api } from './api.js'
 import type { RepoSettings, Standard } from './settings.js'
 
 import { cleanBranches } from './branches.js'
+import { actionsPatch, securityDrift } from './hardening.js'
 import { buildRuleset, missingChecks } from './rules.js'
 import { metadataViolations, settingsPatch } from './settings.js'
 
@@ -25,6 +26,7 @@ export interface Result {
     private: boolean
     repo: string
     settings: string[]
+    unavailable: string[]
     unmerged: string[]
     violations: string[]
 }
@@ -51,6 +53,7 @@ export async function protect(
         private: isPrivate,
         repo,
         settings: [],
+        unavailable: [],
         unmerged: [],
         violations: [],
     }
@@ -103,6 +106,7 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
                 private: isPrivate,
                 repo: name,
                 settings: [],
+                unavailable: [],
                 unmerged: [],
                 violations: [],
             })
@@ -119,11 +123,15 @@ async function enforce(
     options: Options
 ): Promise<Result> {
     const patch = settingsPatch(current, options)
-    const changed = Object.keys(patch)
+    const changed: string[] = Object.keys(patch)
 
     if (options.apply && changed.length > 0) {
         await api.updateSettings(result.repo, patch)
     }
+
+    const security = await enforceSecurity(api, result.repo, current, options)
+    const actions = await enforceActions(api, result.repo, options)
+    changed.push(...security.changed, ...actions)
 
     const cleanup = options.deleteMergedBranches
         ? await cleanBranches(
@@ -138,10 +146,46 @@ async function enforce(
         ...result,
         branches: cleanup.removed,
         settings: changed,
+        unavailable: security.unavailable,
         unmerged: cleanup.unmerged,
         violations: options.requireMetadata
             ? metadataViolations(current, options.minTopics)
             : [],
+    }
+}
+
+async function enforceActions(
+    api: Api,
+    repo: string,
+    options: Options
+): Promise<string[]> {
+    if (!options.actionsHardening) return []
+    const current = await api.actions(repo)
+    const patch = actionsPatch(current)
+    const changed = Object.keys(patch)
+
+    if (options.apply && changed.length > 0) {
+        await api.updateActions(repo, patch, current)
+    }
+
+    return changed
+}
+
+async function enforceSecurity(
+    api: Api,
+    repo: string,
+    current: RepoSettings,
+    options: Options
+): Promise<{ changed: string[]; unavailable: string[] }> {
+    if (!options.securityFeatures) return { changed: [], unavailable: [] }
+    const drift = securityDrift(current, await api.vulnerabilityAlerts(repo))
+    const unavailable = options.apply
+        ? await api.enableSecurity(repo, drift)
+        : []
+
+    return {
+        changed: drift.filter(feature => !unavailable.includes(feature)),
+        unavailable,
     }
 }
 

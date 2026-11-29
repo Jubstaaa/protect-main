@@ -13,6 +13,7 @@ function result(over: Partial<Result> = {}): Result {
         private: false,
         repo: 'app',
         settings: [],
+        unavailable: [],
         unmerged: [],
         violations: [],
         ...over,
@@ -212,5 +213,28 @@ describe('summary', () => {
 
     test('says when it was a dry run', () => {
         expect(summary([], false)).toContain('(dry run)')
+    })
+})
+
+describe('unavailable security features', () => {
+    test('a public repository gets one warning line per feature', () => {
+        const lines = report(
+            [result({ unavailable: ['secret_scanning'] })],
+            true
+        )
+        expect(lines).toContain(
+            'app: security feature unavailable: secret_scanning'
+        )
+    })
+
+    test('private repositories are only counted', () => {
+        const lines = report(
+            [result({ private: true, unavailable: ['secret_scanning'] })],
+            true
+        )
+        expect(lines).toContain(
+            '1 private repository: security features unavailable'
+        )
+        expect(lines.join('\n')).not.toContain('app')
     })
 })

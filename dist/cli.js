@@ -5700,6 +5700,91 @@ function createClient(token2) {
   });
 }
 
+// src/api/hardening.ts
+var unavailableStatuses = /* @__PURE__ */ new Set([403, 422]);
+function hardeningApi(octokit, owner2) {
+  return {
+    actions: async (repo) => {
+      const permissions = await octokit.request(
+        "GET /repos/{owner}/{repo}/actions/permissions",
+        { owner: owner2, repo }
+      );
+      const workflow = await octokit.request(
+        "GET /repos/{owner}/{repo}/actions/permissions/workflow",
+        { owner: owner2, repo }
+      );
+      return {
+        allowed_actions: permissions.data.allowed_actions,
+        can_approve_pull_request_reviews: workflow.data.can_approve_pull_request_reviews,
+        default_workflow_permissions: workflow.data.default_workflow_permissions,
+        enabled: permissions.data.enabled,
+        sha_pinning_required: permissions.data.sha_pinning_required ?? false
+      };
+    },
+    enableSecurity: async (repo, features) => {
+      const unavailable = [];
+      for (const feature of features) {
+        try {
+          await enable(octokit, owner2, repo, feature);
+        } catch (error) {
+          if (!(error instanceof RequestError) || !unavailableStatuses.has(error.status)) {
+            throw error;
+          }
+          unavailable.push(feature);
+        }
+      }
+      return unavailable;
+    },
+    updateActions: async (repo, patch, current) => {
+      if (patch.actions_enabled !== void 0 || patch.sha_pinning_required !== void 0) {
+        await octokit.request(
+          "PUT /repos/{owner}/{repo}/actions/permissions",
+          {
+            allowed_actions: current.allowed_actions,
+            enabled: true,
+            owner: owner2,
+            repo,
+            sha_pinning_required: true
+          }
+        );
+      }
+      if (patch.default_workflow_permissions !== void 0 || patch.can_approve_pull_request_reviews !== void 0) {
+        await octokit.request(
+          "PUT /repos/{owner}/{repo}/actions/permissions/workflow",
+          {
+            can_approve_pull_request_reviews: false,
+            default_workflow_permissions: "read",
+            owner: owner2,
+            repo
+          }
+        );
+      }
+    },
+    vulnerabilityAlerts: async (repo) => {
+      try {
+        await octokit.repos.checkVulnerabilityAlerts({ owner: owner2, repo });
+        return true;
+      } catch (error) {
+        if (error instanceof RequestError && error.status === 404) {
+          return false;
+        }
+        throw error;
+      }
+    }
+  };
+}
+async function enable(octokit, owner2, repo, feature) {
+  if (feature === "vulnerability_alerts") {
+    await octokit.repos.enableVulnerabilityAlerts({ owner: owner2, repo });
+    return;
+  }
+  await octokit.repos.update({
+    owner: owner2,
+    repo,
+    security_and_analysis: { [feature]: { status: "enabled" } }
+  });
+}
+
 // src/api/pulls.ts
 function pullsApi(octokit, owner2) {
   return {
@@ -5771,13 +5856,15 @@ function reposApi(octokit, owner2) {
     settings: async (repo) => {
       const { data } = await octokit.repos.get({ owner: owner2, repo });
       return {
-        allow_merge_commit: data.allow_merge_commit ?? true,
-        allow_rebase_merge: data.allow_rebase_merge ?? true,
-        allow_squash_merge: data.allow_squash_merge ?? true,
+        ...mergeSettings(data),
         default_branch: data.default_branch,
         delete_branch_on_merge: data.delete_branch_on_merge ?? false,
         description: data.description ?? "",
+        has_discussions: data.has_discussions,
+        has_projects: data.has_projects,
+        has_wiki: data.has_wiki,
         homepage: data.homepage ?? "",
+        ...scanning(data.security_and_analysis),
         squash_merge_commit_message: data.squash_merge_commit_message ?? "",
         squash_merge_commit_title: data.squash_merge_commit_title ?? "",
         topics: data.topics ?? []
@@ -5800,6 +5887,24 @@ async function installationRepos(octokit) {
   return octokit.paginate(octokit.apps.listReposAccessibleToInstallation, {
     per_page: 100
   });
+}
+function mergeSettings(data) {
+  return {
+    allow_auto_merge: data.allow_auto_merge ?? false,
+    allow_merge_commit: data.allow_merge_commit ?? true,
+    allow_rebase_merge: data.allow_rebase_merge ?? true,
+    allow_squash_merge: data.allow_squash_merge ?? true,
+    allow_update_branch: data.allow_update_branch ?? false
+  };
+}
+function scanning(analysis) {
+  const enabled = (feature) => analysis?.[feature]?.status === "enabled";
+  return {
+    secret_scanning: enabled("secret_scanning"),
+    secret_scanning_push_protection: enabled(
+      "secret_scanning_push_protection"
+    )
+  };
 }
 
 // src/api/rulesets.ts
@@ -5827,6 +5932,7 @@ function createApi(token2, owner2) {
   const octokit = createClient(token2);
   return {
     ...branchesApi(octokit, owner2),
+    ...hardeningApi(octokit, owner2),
     ...pullsApi(octokit, owner2),
     ...reposApi(octokit, owner2),
     ...rulesetsApi(octokit, owner2)
@@ -5834,6 +5940,13 @@ function createApi(token2, owner2) {
 }
 
 // src/settings.ts
+var featureRules = [
+  { enforce: "disableWiki", key: "has_wiki", wanted: false },
+  { enforce: "disableProjects", key: "has_projects", wanted: false },
+  { enforce: "disableDiscussions", key: "has_discussions", wanted: false },
+  { enforce: "allowUpdateBranch", key: "allow_update_branch", wanted: true },
+  { enforce: "allowAutoMerge", key: "allow_auto_merge", wanted: true }
+];
 var methods = ["squash", "merge", "rebase"];
 var maxDescription = 120;
 function metadataViolations(settings, minTopics) {
@@ -5899,11 +6012,19 @@ function settingsPatch(current, standard) {
   if (current.allow_squash_merge !== wanted.allow_squash_merge) {
     patch.allow_squash_merge = wanted.allow_squash_merge;
   }
+  Object.assign(patch, featurePatch(current, standard));
   if (squash && current.squash_merge_commit_title !== "PR_TITLE") {
     patch.squash_merge_commit_title = "PR_TITLE";
   }
   if (squash && current.squash_merge_commit_message !== "PR_BODY") {
     patch.squash_merge_commit_message = "PR_BODY";
+  }
+  return patch;
+}
+function featurePatch(current, standard) {
+  const patch = {};
+  for (const { enforce: enforce2, key, wanted } of featureRules) {
+    if (standard[enforce2] && current[key] !== wanted) patch[key] = wanted;
   }
   return patch;
 }
@@ -5913,9 +6034,15 @@ var DEFAULT_NAME = "protect-main";
 var DEFAULT_MIN_TOPICS = "3";
 function resolveOptions(raw) {
   return {
+    actionsHardening: raw.actionsHardening,
+    allowAutoMerge: raw.allowAutoMerge,
+    allowUpdateBranch: raw.allowUpdateBranch,
     apply: raw.apply,
     deleteBranchOnMerge: raw.deleteBranchOnMerge,
     deleteMergedBranches: raw.deleteMergedBranches,
+    disableDiscussions: raw.disableDiscussions,
+    disableProjects: raw.disableProjects,
+    disableWiki: raw.disableWiki,
     mergeMethods: parseMergeMethods(raw.mergeMethods),
     minTopics: wholeNumber("min-topics", raw.minTopics, DEFAULT_MIN_TOPICS),
     name: raw.name || DEFAULT_NAME,
@@ -5923,6 +6050,7 @@ function resolveOptions(raw) {
     requiredChecks: raw.requiredChecks.split(",").map((name) => name.trim()).filter(Boolean),
     requireMetadata: raw.requireMetadata,
     requirePullRequest: raw.requirePullRequest,
+    securityFeatures: raw.securityFeatures,
     skipRepos: names(raw.skipRepos),
     strictChecks: raw.strictChecks
   };
@@ -5959,6 +6087,29 @@ async function cleanBranches(api, repo, defaultBranch, apply2) {
     cleanup.removed.push(branch.name);
   }
   return cleanup;
+}
+
+// src/hardening.ts
+function actionsPatch(current) {
+  const patch = {};
+  if (!current.enabled) patch.actions_enabled = true;
+  if (!current.sha_pinning_required) patch.sha_pinning_required = true;
+  if (current.default_workflow_permissions !== "read") {
+    patch.default_workflow_permissions = "read";
+  }
+  if (current.can_approve_pull_request_reviews) {
+    patch.can_approve_pull_request_reviews = false;
+  }
+  return patch;
+}
+function securityDrift(current, vulnerabilityAlerts) {
+  const drift = [];
+  if (!vulnerabilityAlerts) drift.push("vulnerability_alerts");
+  if (!current.secret_scanning) drift.push("secret_scanning");
+  if (!current.secret_scanning_push_protection) {
+    drift.push("secret_scanning_push_protection");
+  }
+  return drift;
 }
 
 // src/rules.ts
@@ -6022,6 +6173,7 @@ async function protect(api, repo, isPrivate, options, defaultBranch) {
     private: isPrivate,
     repo,
     settings: [],
+    unavailable: [],
     unmerged: [],
     violations: []
   };
@@ -6066,6 +6218,7 @@ async function run(api, options) {
         private: isPrivate,
         repo: name,
         settings: [],
+        unavailable: [],
         unmerged: [],
         violations: []
       });
@@ -6079,6 +6232,9 @@ async function enforce(api, result, current, options) {
   if (options.apply && changed.length > 0) {
     await api.updateSettings(result.repo, patch);
   }
+  const security = await enforceSecurity(api, result.repo, current, options);
+  const actions = await enforceActions(api, result.repo, options);
+  changed.push(...security.changed, ...actions);
   const cleanup = options.deleteMergedBranches ? await cleanBranches(
     api,
     result.repo,
@@ -6089,8 +6245,28 @@ async function enforce(api, result, current, options) {
     ...result,
     branches: cleanup.removed,
     settings: changed,
+    unavailable: security.unavailable,
     unmerged: cleanup.unmerged,
     violations: options.requireMetadata ? metadataViolations(current, options.minTopics) : []
+  };
+}
+async function enforceActions(api, repo, options) {
+  if (!options.actionsHardening) return [];
+  const current = await api.actions(repo);
+  const patch = actionsPatch(current);
+  const changed = Object.keys(patch);
+  if (options.apply && changed.length > 0) {
+    await api.updateActions(repo, patch, current);
+  }
+  return changed;
+}
+async function enforceSecurity(api, repo, current, options) {
+  if (!options.securityFeatures) return { changed: [], unavailable: [] };
+  const drift = securityDrift(current, await api.vulnerabilityAlerts(repo));
+  const unavailable = options.apply ? await api.enableSecurity(repo, drift) : [];
+  return {
+    changed: drift.filter((feature) => !unavailable.includes(feature)),
+    unavailable
   };
 }
 async function reportedChecks(api, repo, defaultBranch, required) {
@@ -6150,6 +6326,9 @@ function details(result, apply2) {
   for (const name of result.missing) {
     lines.push(`${result.repo}: missing-required-check: ${name}`);
   }
+  for (const feature of result.unavailable) {
+    lines.push(`${result.repo}: security feature unavailable: ${feature}`);
+  }
   for (const violation of result.violations) {
     lines.push(`${result.repo}: metadata: ${violation}`);
   }
@@ -6169,6 +6348,10 @@ function hiddenFindings(hidden, apply2) {
     [
       quiet.filter((result) => result.settings.length > 0),
       apply2 ? "settings updated" : "settings would be updated"
+    ],
+    [
+      quiet.filter((result) => result.unavailable.length > 0),
+      "security features unavailable"
     ],
     [
       quiet.filter((result) => result.violations.length > 0),
@@ -6211,10 +6394,17 @@ var { positionals, values } = parseArgs({
     "delete-merged-branches": { type: "boolean" },
     "merge-methods": { type: "string" },
     "min-topics": { type: "string" },
+    "no-actions-hardening": { type: "boolean" },
+    "no-allow-auto-merge": { type: "boolean" },
+    "no-allow-update-branch": { type: "boolean" },
     "no-delete-branch-on-merge": { type: "boolean" },
+    "no-disable-discussions": { type: "boolean" },
+    "no-disable-projects": { type: "boolean" },
+    "no-disable-wiki": { type: "boolean" },
     "no-fail-on-metadata": { type: "boolean" },
     "no-metadata": { type: "boolean" },
     "no-pull-request": { type: "boolean" },
+    "no-security-features": { type: "boolean" },
     "owner": { type: "string" },
     "required-checks": { type: "string" },
     "ruleset-name": { type: "string" },
@@ -6242,9 +6432,15 @@ var apply = values.apply === true;
 var results = await run(
   createApi(token, owner),
   resolveOptions({
+    actionsHardening: values["no-actions-hardening"] !== true,
+    allowAutoMerge: values["no-allow-auto-merge"] !== true,
+    allowUpdateBranch: values["no-allow-update-branch"] !== true,
     apply,
     deleteBranchOnMerge: values["no-delete-branch-on-merge"] !== true,
     deleteMergedBranches: values["delete-merged-branches"] === true,
+    disableDiscussions: values["no-disable-discussions"] !== true,
+    disableProjects: values["no-disable-projects"] !== true,
+    disableWiki: values["no-disable-wiki"] !== true,
     mergeMethods: values["merge-methods"] ?? "",
     minTopics: values["min-topics"] ?? "",
     name: values["ruleset-name"] ?? "",
@@ -6252,6 +6448,7 @@ var results = await run(
     requiredChecks: values["required-checks"] ?? "check",
     requireMetadata: values["no-metadata"] !== true,
     requirePullRequest: values["no-pull-request"] !== true,
+    securityFeatures: values["no-security-features"] !== true,
     skipRepos: values["skip-repos"] ?? "",
     strictChecks: values["strict-checks"] === true
   })

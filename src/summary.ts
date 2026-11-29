@@ -64,6 +64,9 @@ function details(result: Result, apply: boolean): string[] {
     for (const name of result.missing) {
         lines.push(`${result.repo}: missing-required-check: ${name}`)
     }
+    for (const feature of result.unavailable) {
+        lines.push(`${result.repo}: security feature unavailable: ${feature}`)
+    }
     for (const violation of result.violations) {
         lines.push(`${result.repo}: metadata: ${violation}`)
     }
@@ -85,6 +88,10 @@ function hiddenFindings(hidden: Result[], apply: boolean): string[] {
         [
             quiet.filter(result => result.settings.length > 0),
             apply ? 'settings updated' : 'settings would be updated',
+        ],
+        [
+            quiet.filter(result => result.unavailable.length > 0),
+            'security features unavailable',
         ],
         [
             quiet.filter(result => result.violations.length > 0),

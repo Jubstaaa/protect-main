@@ -21,11 +21,17 @@ export function readInputs(): Inputs {
     }
     return {
         ...resolveOptions({
+            actionsHardening: core.getBooleanInput('actions-hardening'),
+            allowAutoMerge: core.getBooleanInput('allow-auto-merge'),
+            allowUpdateBranch: core.getBooleanInput('allow-update-branch'),
             apply: core.getBooleanInput('apply'),
             deleteBranchOnMerge: core.getBooleanInput('delete-branch-on-merge'),
             deleteMergedBranches: core.getBooleanInput(
                 'delete-merged-branches'
             ),
+            disableDiscussions: core.getBooleanInput('disable-discussions'),
+            disableProjects: core.getBooleanInput('disable-projects'),
+            disableWiki: core.getBooleanInput('disable-wiki'),
             mergeMethods: core.getInput('merge-methods'),
             minTopics: core.getInput('min-topics'),
             name: core.getInput('ruleset-name'),
@@ -33,6 +39,7 @@ export function readInputs(): Inputs {
             requiredChecks: core.getInput('required-checks'),
             requireMetadata: core.getBooleanInput('require-metadata'),
             requirePullRequest: core.getBooleanInput('require-pull-request'),
+            securityFeatures: core.getBooleanInput('security-features'),
             skipRepos: core.getInput('skip-repos'),
             strictChecks: core.getBooleanInput('strict-checks'),
         }),

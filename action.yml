@@ -47,6 +47,34 @@ inputs:
         description: Allowed merge methods, a comma list of squash, merge and rebase. Written when apply is true. Squash commits use the pull request title and body.
         required: false
         default: squash
+    disable-wiki:
+        description: Turn the repository wiki off, since the README is the only documentation. Written when apply is true.
+        required: false
+        default: 'true'
+    disable-projects:
+        description: Turn repository projects off. Written when apply is true.
+        required: false
+        default: 'true'
+    disable-discussions:
+        description: Turn discussions off. Written when apply is true.
+        required: false
+        default: 'true'
+    allow-update-branch:
+        description: Turn on the Update branch button for pull requests. Written when apply is true.
+        required: false
+        default: 'true'
+    allow-auto-merge:
+        description: Allow auto-merge on pull requests. Written when apply is true.
+        required: false
+        default: 'true'
+    security-features:
+        description: Enable Dependabot alerts, secret scanning and push protection. A feature the repository cannot have, such as secret scanning on a private repository without GitHub Secret Protection, is reported as unavailable and never fails the run. Written when apply is true.
+        required: false
+        default: 'true'
+    actions-hardening:
+        description: Keep Actions enabled with SHA pinning required, workflow token permissions read-only and workflows unable to approve pull requests. The allowed actions policy is left as it is. Written when apply is true.
+        required: false
+        default: 'true'
     require-metadata:
         description: Report repositories with a bad description, no homepage or too few topics. Never written.
         required: false

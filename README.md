@@ -1,8 +1,8 @@
 # protect-main
 
-Keep every repository in step with the account standard: a static branch ruleset, the merge settings, the repository metadata and the stale branches.
+Keep every repository in step with the account standard: a static branch ruleset, the merge settings, the repository features, the security features, the Actions permissions, the repository metadata and the stale branches.
 
-Standards rot. You set them up once, then a repository is created and nobody remembers. This runs on a schedule and fixes all three.
+Standards rot. You set them up once, then a repository is created and nobody remembers. This runs on a schedule and fixes them.
 
 ## Usage
 
@@ -54,6 +54,13 @@ repositories, and as a personal access token the ones the account owns.
 | `skip-repos`             | none                           | repository names to leave out, whitespace or comma separated                                                                                                               |
 | `delete-branch-on-merge` | `true`                         | turn on the repository setting that deletes a branch once its pull request merges; written only when `apply` is true                                                       |
 | `merge-methods`          | `squash`                       | allowed merge methods, a comma list of `squash`, `merge` and `rebase`; written only when `apply` is true                                                                   |
+| `disable-wiki`           | `true`                         | turn the wiki off, since the README is the only documentation; written only when `apply` is true                                                                           |
+| `disable-projects`       | `true`                         | turn repository projects off; written only when `apply` is true                                                                                                            |
+| `disable-discussions`    | `true`                         | turn discussions off; written only when `apply` is true                                                                                                                    |
+| `allow-update-branch`    | `true`                         | turn on the Update branch button; written only when `apply` is true                                                                                                        |
+| `allow-auto-merge`       | `true`                         | allow auto-merge; written only when `apply` is true                                                                                                                        |
+| `security-features`      | `true`                         | enable Dependabot alerts, secret scanning and push protection; written only when `apply` is true                                                                           |
+| `actions-hardening`      | `true`                         | require SHA pinning, read-only workflow token and no pull request approval by workflows; written only when `apply` is true                                                 |
 | `require-metadata`       | `true`                         | report a description that is empty, lacks a final period, passes 120 characters or holds an emoji or an em or en dash, an empty homepage, or too few topics; never written |
 | `min-topics`             | `3`                            | the fewest topics a repository needs when `require-metadata` is on                                                                                                         |
 | `fail-on-metadata`       | `true`                         | fail the job, after every repository is processed, when there are metadata violations                                                                                      |
@@ -66,8 +73,17 @@ It writes the same report to the job summary, and fails the job if any repositor
 Besides the ruleset it checks each repository against the standard:
 
 - `delete_branch_on_merge` is turned on;
-- only the methods named in `merge-methods` stay allowed; `allow_auto_merge` is left alone. When squash is allowed, the squash commit uses the pull request title and body, so the title becomes the commit message;
+- only the methods named in `merge-methods` stay allowed. When squash is allowed, the squash commit uses the pull request title and body, so the title becomes the commit message;
+- `has_wiki`, `has_projects` and `has_discussions` are turned off, and `allow_update_branch` and `allow_auto_merge` are turned on, each by its own input. Issues are left as they are;
 - with `apply` false these are only reported (`would update settings [...]`), with `apply` true they are written with one change to the repository.
+
+### Security features
+
+With `security-features` on, each repository gets Dependabot alerts (`vulnerability_alerts`), secret scanning (`secret_scanning`) and push protection (`secret_scanning_push_protection`). A private repository without GitHub Secret Protection cannot have the secret scanning features: when GitHub answers 403 or 422 for one, the run does not fail. It reports `<repo>: security feature unavailable: <feature>` once per repository and feature, and counts them in the summary but not in `metadata-violations`. Whether a feature is unavailable is only learned by writing, so a dry run reports a missing feature as `would update settings`.
+
+### Actions permissions
+
+With `actions-hardening` on, each repository keeps Actions enabled with `sha_pinning_required`, the workflow token at `default_workflow_permissions: read` and `can_approve_pull_request_reviews: false`. The `allowed_actions` policy is read and sent back unchanged.
 
 Metadata is never written: a violation shows as a `metadata:` line in the report and summary, and fails the run once every repository has been processed.
 
@@ -82,15 +98,16 @@ cannot gain an expiry once created, so it lives for ever, while an App mints one
 that lasts an hour and is revoked when the job ends.
 
 Install the App on the repositories you want covered — or on all of them, so new
-ones are included — with three repository permissions:
+ones are included — with these repository permissions:
 
-| Permission                         | Why                                     |
-| ---------------------------------- | --------------------------------------- |
-| **Administration: Read and write** | the ruleset itself                      |
-| **Pull requests: Read**            | finding the latest pull request heads   |
-| **Actions: Read**                  | reading the jobs that verify the checks |
+| Permission                                 | Why                                                                                                                         |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| **Administration: Read and write**         | the ruleset, the repository settings, Dependabot alerts and the Actions permissions                                         |
+| **Pull requests: Read**                    | finding the latest pull request heads                                                                                       |
+| **Actions: Read**                          | reading the jobs that verify the checks                                                                                     |
+| **Secret scanning alerts: Read and write** | enabling secret scanning and push protection; without it a 403 is reported as `security feature unavailable`, not a failure |
 
-Granting only the first works on public repositories, because their pull
+Granting only Administration works on public repositories, because their pull
 requests are readable by anyone, and returns 403 on every private one.
 
 A personal access token with the same three permissions still works; it just
@@ -105,11 +122,11 @@ GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --all
 GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --apply my-repo other-repo
 ```
 
-Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name`, `--required-checks`, `--strict-checks`, `--skip-repos`, `--merge-methods`, `--min-topics` and `--delete-merged-branches` match the action's inputs; `--no-delete-branch-on-merge`, `--no-metadata` and `--no-fail-on-metadata` turn the matching input off.
+Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name`, `--required-checks`, `--strict-checks`, `--skip-repos`, `--merge-methods`, `--min-topics` and `--delete-merged-branches` match the action's inputs; `--no-delete-branch-on-merge`, `--no-disable-wiki`, `--no-disable-projects`, `--no-disable-discussions`, `--no-allow-update-branch`, `--no-allow-auto-merge`, `--no-security-features`, `--no-actions-hardening`, `--no-metadata` and `--no-fail-on-metadata` turn the matching input off.
 
 ## What it writes
 
-Repository settings and branch deletions are described above. A ruleset named `protect-main` on each repository's default branch:
+Repository settings, security features, Actions permissions and branch deletions are described above. A ruleset named `protect-main` on each repository's default branch:
 
 - the branch cannot be deleted;
 - the branch cannot be force-pushed;

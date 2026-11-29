@@ -5,9 +5,15 @@ import type { RawOptions } from '../src/options.js'
 import { resolveOptions } from '../src/options.js'
 
 const raw = (overrides: Partial<RawOptions> = {}): RawOptions => ({
+    actionsHardening: true,
+    allowAutoMerge: true,
+    allowUpdateBranch: true,
     apply: false,
     deleteBranchOnMerge: true,
     deleteMergedBranches: false,
+    disableDiscussions: true,
+    disableProjects: true,
+    disableWiki: true,
     mergeMethods: '',
     minTopics: '',
     name: '',
@@ -15,6 +21,7 @@ const raw = (overrides: Partial<RawOptions> = {}): RawOptions => ({
     requiredChecks: 'check',
     requireMetadata: true,
     requirePullRequest: true,
+    securityFeatures: true,
     skipRepos: '',
     strictChecks: false,
     ...overrides,
@@ -31,6 +38,27 @@ describe('resolveOptions', () => {
             requiredChecks: ['check'],
             skipRepos: [],
             strictChecks: false,
+        })
+    })
+
+    it('passes the feature, security and Actions switches through', () => {
+        expect(
+            resolveOptions(
+                raw({
+                    actionsHardening: false,
+                    allowAutoMerge: false,
+                    disableWiki: false,
+                    securityFeatures: false,
+                })
+            )
+        ).toMatchObject({
+            actionsHardening: false,
+            allowAutoMerge: false,
+            allowUpdateBranch: true,
+            disableDiscussions: true,
+            disableProjects: true,
+            disableWiki: false,
+            securityFeatures: false,
         })
     })
 

@@ -1,3 +1,4 @@
+import type { RepoSettings } from '../settings.js'
 import type { Client } from './client.js'
 import type { Api, RepoRef } from './types.js'
 
@@ -36,13 +37,15 @@ export function reposApi(
             const { data } = await octokit.repos.get({ owner, repo })
 
             return {
-                allow_merge_commit: data.allow_merge_commit ?? true,
-                allow_rebase_merge: data.allow_rebase_merge ?? true,
-                allow_squash_merge: data.allow_squash_merge ?? true,
+                ...mergeSettings(data),
                 default_branch: data.default_branch,
                 delete_branch_on_merge: data.delete_branch_on_merge ?? false,
                 description: data.description ?? '',
+                has_discussions: data.has_discussions,
+                has_projects: data.has_projects,
+                has_wiki: data.has_wiki,
                 homepage: data.homepage ?? '',
+                ...scanning(data.security_and_analysis),
                 squash_merge_commit_message:
                     data.squash_merge_commit_message ?? '',
                 squash_merge_commit_title: data.squash_merge_commit_title ?? '',
@@ -68,4 +71,42 @@ async function installationRepos(octokit: Client): Promise<RepoListing[]> {
     return octokit.paginate(octokit.apps.listReposAccessibleToInstallation, {
         per_page: 100,
     })
+}
+
+function mergeSettings(data: {
+    allow_auto_merge?: boolean
+    allow_merge_commit?: boolean
+    allow_rebase_merge?: boolean
+    allow_squash_merge?: boolean
+    allow_update_branch?: boolean
+}): Pick<
+    RepoSettings,
+    | 'allow_auto_merge'
+    | 'allow_merge_commit'
+    | 'allow_rebase_merge'
+    | 'allow_squash_merge'
+    | 'allow_update_branch'
+> {
+    return {
+        allow_auto_merge: data.allow_auto_merge ?? false,
+        allow_merge_commit: data.allow_merge_commit ?? true,
+        allow_rebase_merge: data.allow_rebase_merge ?? true,
+        allow_squash_merge: data.allow_squash_merge ?? true,
+        allow_update_branch: data.allow_update_branch ?? false,
+    }
+}
+
+function scanning(
+    analysis: null | Record<string, unknown> | undefined
+): Pick<RepoSettings, 'secret_scanning' | 'secret_scanning_push_protection'> {
+    const enabled = (feature: string): boolean =>
+        (analysis?.[feature] as undefined | { status?: string })?.status ===
+        'enabled'
+
+    return {
+        secret_scanning: enabled('secret_scanning'),
+        secret_scanning_push_protection: enabled(
+            'secret_scanning_push_protection'
+        ),
+    }
 }
