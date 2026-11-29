@@ -30,6 +30,9 @@ jobs:
                   app-id: ${{ vars.RULESET_APP_ID }}
                   private-key: ${{ secrets.RULESET_APP_PRIVATE_KEY }}
                   owner: ${{ github.repository_owner }}
+                  permission-actions: read
+                  permission-administration: write
+                  permission-pull-requests: read
             - uses: ./
               with:
                   token: ${{ steps.app.outputs.token }}
