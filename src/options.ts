@@ -10,14 +10,15 @@ export interface RawOptions {
     minTopics: string
     name: string
     repos: string
+    requiredChecks: string
     requireMetadata: boolean
     requirePullRequest: boolean
-    samplePulls: string
+    skipRepos: string
+    strictChecks: boolean
 }
 
 const DEFAULT_NAME = 'protect-main'
 const DEFAULT_MIN_TOPICS = '3'
-const DEFAULT_SAMPLE_PULLS = '3'
 
 export function resolveOptions(raw: RawOptions): Options {
     return {
@@ -25,35 +26,28 @@ export function resolveOptions(raw: RawOptions): Options {
         deleteBranchOnMerge: raw.deleteBranchOnMerge,
         deleteMergedBranches: raw.deleteMergedBranches,
         mergeMethods: parseMergeMethods(raw.mergeMethods),
-        minTopics: wholeNumber(
-            'min-topics',
-            raw.minTopics,
-            DEFAULT_MIN_TOPICS,
-            0
-        ),
+        minTopics: wholeNumber('min-topics', raw.minTopics, DEFAULT_MIN_TOPICS),
         name: raw.name || DEFAULT_NAME,
-        repos: raw.repos.split(/[\s,]+/).filter(Boolean),
+        repos: names(raw.repos),
+        requiredChecks: raw.requiredChecks
+            .split(',')
+            .map(name => name.trim())
+            .filter(Boolean),
         requireMetadata: raw.requireMetadata,
         requirePullRequest: raw.requirePullRequest,
-        samplePulls: wholeNumber(
-            'sample-pulls',
-            raw.samplePulls,
-            DEFAULT_SAMPLE_PULLS,
-            1
-        ),
+        skipRepos: names(raw.skipRepos),
+        strictChecks: raw.strictChecks,
     }
 }
 
-function wholeNumber(
-    label: string,
-    raw: string,
-    fallback: string,
-    minimum: number
-): number {
+function names(raw: string): string[] {
+    return raw.split(/[\s,]+/).filter(Boolean)
+}
+
+function wholeNumber(label: string, raw: string, fallback: string): number {
     const value = Number(raw || fallback)
-    if (!Number.isInteger(value) || value < minimum) {
-        const kind = minimum > 0 ? 'a positive whole number' : 'a whole number'
-        throw new Error(`${label} must be ${kind}, got "${raw}"`)
+    if (!Number.isInteger(value) || value < 0) {
+        throw new Error(`${label} must be a whole number, got "${raw}"`)
     }
     return value
 }

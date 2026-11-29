@@ -12280,13 +12280,13 @@ var require_headers = __commonJS({
           return this.#headersList[kHeadersSortedMap];
         }
         const headers = [];
-        const names = this.#headersList.toSortedArray();
+        const names2 = this.#headersList.toSortedArray();
         const cookies = this.#headersList.cookies;
         if (cookies === null || cookies.length === 1) {
-          return this.#headersList[kHeadersSortedMap] = names;
+          return this.#headersList[kHeadersSortedMap] = names2;
         }
-        for (let i = 0; i < names.length; ++i) {
-          const { 0: name, 1: value } = names[i];
+        for (let i = 0; i < names2.length; ++i) {
+          const { 0: name, 1: value } = names2[i];
           if (name === "set-cookie") {
             for (let j = 0; j < cookies.length; ++j) {
               headers.push([name, cookies[j]]);
@@ -21005,9 +21005,9 @@ function metadataViolations(settings, minTopics) {
   return violations;
 }
 function parseMergeMethods(value) {
-  const names = value.split(/[\s,]+/).filter(Boolean);
+  const names2 = value.split(/[\s,]+/).filter(Boolean);
   const chosen = /* @__PURE__ */ new Set();
-  for (const name of names.length > 0 ? names : ["squash"]) {
+  for (const name of names2.length > 0 ? names2 : ["squash"]) {
     const method = methods.find((known) => known === name);
     if (method === void 0) {
       throw new Error(
@@ -21050,36 +21050,29 @@ function settingsPatch(current, standard) {
 // src/options.ts
 var DEFAULT_NAME = "protect-main";
 var DEFAULT_MIN_TOPICS = "3";
-var DEFAULT_SAMPLE_PULLS = "3";
 function resolveOptions(raw) {
   return {
     apply: raw.apply,
     deleteBranchOnMerge: raw.deleteBranchOnMerge,
     deleteMergedBranches: raw.deleteMergedBranches,
     mergeMethods: parseMergeMethods(raw.mergeMethods),
-    minTopics: wholeNumber(
-      "min-topics",
-      raw.minTopics,
-      DEFAULT_MIN_TOPICS,
-      0
-    ),
+    minTopics: wholeNumber("min-topics", raw.minTopics, DEFAULT_MIN_TOPICS),
     name: raw.name || DEFAULT_NAME,
-    repos: raw.repos.split(/[\s,]+/).filter(Boolean),
+    repos: names(raw.repos),
+    requiredChecks: raw.requiredChecks.split(",").map((name) => name.trim()).filter(Boolean),
     requireMetadata: raw.requireMetadata,
     requirePullRequest: raw.requirePullRequest,
-    samplePulls: wholeNumber(
-      "sample-pulls",
-      raw.samplePulls,
-      DEFAULT_SAMPLE_PULLS,
-      1
-    )
+    skipRepos: names(raw.skipRepos),
+    strictChecks: raw.strictChecks
   };
 }
-function wholeNumber(label, raw, fallback, minimum) {
+function names(raw) {
+  return raw.split(/[\s,]+/).filter(Boolean);
+}
+function wholeNumber(label, raw, fallback) {
   const value = Number(raw || fallback);
-  if (!Number.isInteger(value) || value < minimum) {
-    const kind = minimum > 0 ? "a positive whole number" : "a whole number";
-    throw new Error(`${label} must be ${kind}, got "${raw}"`);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${label} must be a whole number, got "${raw}"`);
   }
   return value;
 }
@@ -21104,9 +21097,11 @@ function readInputs() {
       minTopics: getInput("min-topics"),
       name: getInput("ruleset-name"),
       repos: getInput("repos"),
+      requiredChecks: getInput("required-checks"),
       requireMetadata: getBooleanInput("require-metadata"),
       requirePullRequest: getBooleanInput("require-pull-request"),
-      samplePulls: getInput("sample-pulls")
+      skipRepos: getInput("skip-repos"),
+      strictChecks: getBooleanInput("strict-checks")
     }),
     failOnMetadata: getBooleanInput("fail-on-metadata"),
     owner,
@@ -21629,11 +21624,11 @@ function merge(defaults, route, options) {
 }
 function addQueryParameters(url, parameters) {
   const separator = /\?/.test(url) ? "&" : "?";
-  const names = Object.keys(parameters);
-  if (names.length === 0) {
+  const names2 = Object.keys(parameters);
+  if (names2.length === 0) {
     return url;
   }
-  return url + separator + names.map((name) => {
+  return url + separator + names2.map((name) => {
     if (name === "q") {
       return "q=" + parameters.q.split("+").map(encodeURIComponent).join("+");
     }
@@ -25466,35 +25461,32 @@ function createClient(token) {
 // src/api/pulls.ts
 function pullsApi(octokit, owner) {
   return {
-    jobs: async (repo, sha) => {
-      const { data } = await octokit.actions.listWorkflowRunsForRepo({
-        head_sha: sha,
+    checkRuns: async (repo, ref) => {
+      const runs = await octokit.paginate(octokit.checks.listForRef, {
         owner,
-        per_page: 20,
+        per_page: 100,
+        ref,
         repo
       });
-      const jobs = [];
-      for (const run2 of data.workflow_runs) {
-        const listed = await octokit.actions.listJobsForWorkflowRun({
-          owner,
-          per_page: 100,
-          repo,
-          run_id: run2.id
-        });
-        jobs.push(...listed.data.jobs);
-      }
-      return jobs;
+      return runs.map((run2) => run2.name);
     },
-    mergedPullHeads: async (repo) => {
-      const { data } = await octokit.pulls.list({
-        direction: "desc",
-        owner,
-        per_page: 20,
-        repo,
-        sort: "updated",
-        state: "closed"
-      });
-      return data.filter((pull) => pull.merged_at !== null).map((pull) => pull.head.sha);
+    latestPullHeads: async (repo) => {
+      const heads = [];
+      for (const state of ["open", "closed"]) {
+        const { data } = await octokit.pulls.list({
+          direction: "desc",
+          owner,
+          per_page: 20,
+          repo,
+          sort: "updated",
+          state
+        });
+        const latest = data.find(
+          (pull) => state === "open" || pull.merged_at !== null
+        );
+        if (latest) heads.push(latest.head.sha);
+      }
+      return heads;
     }
   };
 }
@@ -25531,9 +25523,9 @@ function reposApi(octokit, owner) {
     updateSettings: async (repo, patch) => {
       await octokit.repos.update({ ...patch, owner, repo });
     },
-    visibility: async (names) => {
+    visibility: async (names2) => {
       const refs = [];
-      for (const name of names) {
+      for (const name of names2) {
         const { data } = await octokit.repos.get({ owner, repo: name });
         refs.push({ name, private: data.private });
       }
@@ -25550,14 +25542,6 @@ async function installationRepos(octokit) {
 // src/api/rulesets.ts
 function rulesetsApi(octokit, owner) {
   return {
-    ruleset: async (repo, id) => {
-      const response = await octokit.request(
-        "GET /repos/{owner}/{repo}/rulesets/{id}",
-        { id, owner, repo }
-      );
-      const ruleset = response.data;
-      return ruleset;
-    },
     rulesets: async (repo) => {
       const response = await octokit.request(
         "GET /repos/{owner}/{repo}/rulesets",
@@ -25613,7 +25597,8 @@ async function cleanBranches(api, repo, defaultBranch, apply) {
 function buildRuleset({
   checks,
   name,
-  requirePullRequest
+  requirePullRequest,
+  strictChecks
 }) {
   const rules = [
     { type: "deletion" },
@@ -25635,7 +25620,7 @@ function buildRuleset({
     rules.push({
       parameters: {
         required_status_checks: checks.map((context) => ({ context })),
-        strict_required_status_checks_policy: true
+        strict_required_status_checks_policy: strictChecks
       },
       type: "required_status_checks"
     });
@@ -25648,73 +25633,68 @@ function buildRuleset({
     target: "branch"
   };
 }
-function existingChecks(ruleset) {
-  return (ruleset?.rules ?? []).flatMap((rule) => rule.parameters?.required_status_checks ?? []).map((check) => check.context).sort();
-}
-function intersect(samples) {
-  const [first, ...rest] = samples;
-  if (!first) return [];
-  return [...first].filter((name) => rest.every((other) => other.has(name))).sort();
-}
-function reportedChecks(jobs) {
-  return new Set(
-    jobs.filter((job) => job.conclusion !== "skipped").map((job) => job.name)
-  );
+function missingChecks(required, reported) {
+  return required.filter((name) => !reported.has(name));
 }
 
 // src/protect.ts
-async function discoverChecks(api, repo, samplePulls) {
-  const heads = await api.mergedPullHeads(repo);
-  const samples = [];
-  for (const sha of heads) {
-    if (samples.length === samplePulls) break;
-    const names = reportedChecks(await api.jobs(repo, sha));
-    if (names.size > 0) samples.push(names);
-  }
-  return intersect(samples);
-}
-async function protect(api, repo, isPrivate, options) {
+async function protect(api, repo, isPrivate, options, defaultBranch) {
   const found = (await api.rulesets(repo)).find(
     (rule) => rule.name === options.name
   );
-  const discovered = await discoverChecks(api, repo, options.samplePulls);
-  const kept = found ? existingChecks(await api.ruleset(repo, found.id)) : [];
-  const checks = discovered.length > 0 ? discovered : kept;
-  if (options.apply) {
-    await api.write(
-      repo,
-      buildRuleset({
-        checks,
-        name: options.name,
-        requirePullRequest: options.requirePullRequest
-      }),
-      found?.id
-    );
-  }
-  return {
-    action: found ? "update" : "create",
+  const checks = options.requiredChecks;
+  const missing = missingChecks(
+    checks,
+    await reportedChecks(api, repo, defaultBranch, checks)
+  );
+  const base = {
     branches: [],
     checks,
+    missing,
     private: isPrivate,
     repo,
     settings: [],
     unmerged: [],
     violations: []
   };
+  if (missing.length > 0) return { ...base, action: "skip" };
+  if (options.apply) {
+    await api.write(
+      repo,
+      buildRuleset({
+        checks,
+        name: options.name,
+        requirePullRequest: options.requirePullRequest,
+        strictChecks: options.strictChecks
+      }),
+      found?.id
+    );
+  }
+  return { ...base, action: found ? "update" : "create" };
 }
 async function run(api, options) {
-  const repos = options.repos.length > 0 ? await api.visibility(options.repos) : await api.ownRepos();
+  const skipped = new Set(options.skipRepos.map((name) => name.toLowerCase()));
+  const listed = options.repos.length > 0 ? await api.visibility(options.repos) : await api.ownRepos();
+  const repos = listed.filter(({ name }) => !skipped.has(name.toLowerCase()));
   const results = [];
   for (const { name, private: isPrivate } of repos) {
     try {
-      const protectedRepo = await protect(api, name, isPrivate, options);
-      results.push(await enforce(api, protectedRepo, options));
+      const current = await api.settings(name);
+      const protectedRepo = await protect(
+        api,
+        name,
+        isPrivate,
+        options,
+        current.default_branch
+      );
+      results.push(await enforce(api, protectedRepo, current, options));
     } catch (error2) {
       results.push({
         action: "update",
         branches: [],
         checks: [],
         error: error2 instanceof Error ? error2.message : String(error2),
+        missing: [],
         private: isPrivate,
         repo: name,
         settings: [],
@@ -25725,8 +25705,7 @@ async function run(api, options) {
   }
   return results;
 }
-async function enforce(api, result, options) {
-  const current = await api.settings(result.repo);
+async function enforce(api, result, current, options) {
   const patch = settingsPatch(current, options);
   const changed = Object.keys(patch);
   if (options.apply && changed.length > 0) {
@@ -25746,6 +25725,12 @@ async function enforce(api, result, options) {
     violations: options.requireMetadata ? metadataViolations(current, options.minTopics) : []
   };
 }
+async function reportedChecks(api, repo, defaultBranch, required) {
+  if (required.length === 0) return /* @__PURE__ */ new Set();
+  const refs = [defaultBranch, ...await api.latestPullHeads(repo)];
+  const names2 = await Promise.all(refs.map((ref) => api.checkRuns(repo, ref)));
+  return new Set(names2.flat());
+}
 
 // src/summary.ts
 function format(result, apply) {
@@ -25760,7 +25745,7 @@ function report(results, apply) {
     (result) => result.private ? [] : [format(result, apply), ...details(result, apply)]
   );
   const hidden = results.filter((result) => result.private);
-  for (const action of ["create", "update"]) {
+  for (const action of ["create", "update", "skip"]) {
     const count = hidden.filter(
       (result) => result.error === void 0 && result.action === action
     ).length;
@@ -25799,6 +25784,9 @@ function details(result, apply) {
       `${result.repo}: ${apply ? "updated" : "would update"} settings [${result.settings.join(", ")}]`
     );
   }
+  for (const name of result.missing) {
+    lines.push(`${result.repo}: missing-required-check: ${name}`);
+  }
   for (const violation of result.violations) {
     lines.push(`${result.repo}: metadata: ${violation}`);
   }
@@ -25824,6 +25812,10 @@ function hiddenFindings(hidden, apply) {
       "metadata violations"
     ],
     [
+      quiet.filter((result) => result.missing.length > 0),
+      "missing-required-check violations"
+    ],
+    [
       quiet.filter((result) => result.branches.length > 0),
       apply ? "merged branches deleted" : "merged branches would be deleted"
     ],
@@ -25842,6 +25834,7 @@ function redact(message, result) {
   return message.replaceAll(result.repo, "<redacted>");
 }
 function verb(action, apply) {
+  if (action === "skip") return "ruleset left untouched";
   if (!apply) return `would ${action}`;
   return action === "create" ? "created" : "updated";
 }
@@ -25855,7 +25848,7 @@ async function main(inputs) {
   setOutput("report", lines.join("\n"));
   await summary.addRaw(summary2(results, inputs.apply)).write();
   const violations = results.reduce(
-    (total, result) => total + result.violations.length,
+    (total, result) => total + result.violations.length + result.missing.length,
     0
   );
   setOutput("metadata-violations", String(violations));

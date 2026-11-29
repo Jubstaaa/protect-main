@@ -1866,11 +1866,11 @@ function merge(defaults, route, options) {
 }
 function addQueryParameters(url, parameters) {
   const separator = /\?/.test(url) ? "&" : "?";
-  const names = Object.keys(parameters);
-  if (names.length === 0) {
+  const names2 = Object.keys(parameters);
+  if (names2.length === 0) {
     return url;
   }
-  return url + separator + names.map((name) => {
+  return url + separator + names2.map((name) => {
     if (name === "q") {
       return "q=" + parameters.q.split("+").map(encodeURIComponent).join("+");
     }
@@ -5703,35 +5703,32 @@ function createClient(token2) {
 // src/api/pulls.ts
 function pullsApi(octokit, owner2) {
   return {
-    jobs: async (repo, sha) => {
-      const { data } = await octokit.actions.listWorkflowRunsForRepo({
-        head_sha: sha,
+    checkRuns: async (repo, ref) => {
+      const runs = await octokit.paginate(octokit.checks.listForRef, {
         owner: owner2,
-        per_page: 20,
+        per_page: 100,
+        ref,
         repo
       });
-      const jobs = [];
-      for (const run2 of data.workflow_runs) {
-        const listed = await octokit.actions.listJobsForWorkflowRun({
-          owner: owner2,
-          per_page: 100,
-          repo,
-          run_id: run2.id
-        });
-        jobs.push(...listed.data.jobs);
-      }
-      return jobs;
+      return runs.map((run2) => run2.name);
     },
-    mergedPullHeads: async (repo) => {
-      const { data } = await octokit.pulls.list({
-        direction: "desc",
-        owner: owner2,
-        per_page: 20,
-        repo,
-        sort: "updated",
-        state: "closed"
-      });
-      return data.filter((pull) => pull.merged_at !== null).map((pull) => pull.head.sha);
+    latestPullHeads: async (repo) => {
+      const heads = [];
+      for (const state of ["open", "closed"]) {
+        const { data } = await octokit.pulls.list({
+          direction: "desc",
+          owner: owner2,
+          per_page: 20,
+          repo,
+          sort: "updated",
+          state
+        });
+        const latest = data.find(
+          (pull) => state === "open" || pull.merged_at !== null
+        );
+        if (latest) heads.push(latest.head.sha);
+      }
+      return heads;
     }
   };
 }
@@ -5768,9 +5765,9 @@ function reposApi(octokit, owner2) {
     updateSettings: async (repo, patch) => {
       await octokit.repos.update({ ...patch, owner: owner2, repo });
     },
-    visibility: async (names) => {
+    visibility: async (names2) => {
       const refs = [];
-      for (const name of names) {
+      for (const name of names2) {
         const { data } = await octokit.repos.get({ owner: owner2, repo: name });
         refs.push({ name, private: data.private });
       }
@@ -5787,14 +5784,6 @@ async function installationRepos(octokit) {
 // src/api/rulesets.ts
 function rulesetsApi(octokit, owner2) {
   return {
-    ruleset: async (repo, id) => {
-      const response = await octokit.request(
-        "GET /repos/{owner}/{repo}/rulesets/{id}",
-        { id, owner: owner2, repo }
-      );
-      const ruleset = response.data;
-      return ruleset;
-    },
     rulesets: async (repo) => {
       const response = await octokit.request(
         "GET /repos/{owner}/{repo}/rulesets",
@@ -5856,9 +5845,9 @@ function metadataViolations(settings, minTopics) {
   return violations;
 }
 function parseMergeMethods(value) {
-  const names = value.split(/[\s,]+/).filter(Boolean);
+  const names2 = value.split(/[\s,]+/).filter(Boolean);
   const chosen = /* @__PURE__ */ new Set();
-  for (const name of names.length > 0 ? names : ["squash"]) {
+  for (const name of names2.length > 0 ? names2 : ["squash"]) {
     const method = methods.find((known) => known === name);
     if (method === void 0) {
       throw new Error(
@@ -5901,36 +5890,29 @@ function settingsPatch(current, standard) {
 // src/options.ts
 var DEFAULT_NAME = "protect-main";
 var DEFAULT_MIN_TOPICS = "3";
-var DEFAULT_SAMPLE_PULLS = "3";
 function resolveOptions(raw) {
   return {
     apply: raw.apply,
     deleteBranchOnMerge: raw.deleteBranchOnMerge,
     deleteMergedBranches: raw.deleteMergedBranches,
     mergeMethods: parseMergeMethods(raw.mergeMethods),
-    minTopics: wholeNumber(
-      "min-topics",
-      raw.minTopics,
-      DEFAULT_MIN_TOPICS,
-      0
-    ),
+    minTopics: wholeNumber("min-topics", raw.minTopics, DEFAULT_MIN_TOPICS),
     name: raw.name || DEFAULT_NAME,
-    repos: raw.repos.split(/[\s,]+/).filter(Boolean),
+    repos: names(raw.repos),
+    requiredChecks: raw.requiredChecks.split(",").map((name) => name.trim()).filter(Boolean),
     requireMetadata: raw.requireMetadata,
     requirePullRequest: raw.requirePullRequest,
-    samplePulls: wholeNumber(
-      "sample-pulls",
-      raw.samplePulls,
-      DEFAULT_SAMPLE_PULLS,
-      1
-    )
+    skipRepos: names(raw.skipRepos),
+    strictChecks: raw.strictChecks
   };
 }
-function wholeNumber(label, raw, fallback, minimum) {
+function names(raw) {
+  return raw.split(/[\s,]+/).filter(Boolean);
+}
+function wholeNumber(label, raw, fallback) {
   const value = Number(raw || fallback);
-  if (!Number.isInteger(value) || value < minimum) {
-    const kind = minimum > 0 ? "a positive whole number" : "a whole number";
-    throw new Error(`${label} must be ${kind}, got "${raw}"`);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${label} must be a whole number, got "${raw}"`);
   }
   return value;
 }
@@ -5962,7 +5944,8 @@ async function cleanBranches(api, repo, defaultBranch, apply2) {
 function buildRuleset({
   checks,
   name,
-  requirePullRequest
+  requirePullRequest,
+  strictChecks
 }) {
   const rules = [
     { type: "deletion" },
@@ -5984,7 +5967,7 @@ function buildRuleset({
     rules.push({
       parameters: {
         required_status_checks: checks.map((context) => ({ context })),
-        strict_required_status_checks_policy: true
+        strict_required_status_checks_policy: strictChecks
       },
       type: "required_status_checks"
     });
@@ -5997,73 +5980,68 @@ function buildRuleset({
     target: "branch"
   };
 }
-function existingChecks(ruleset) {
-  return (ruleset?.rules ?? []).flatMap((rule) => rule.parameters?.required_status_checks ?? []).map((check) => check.context).sort();
-}
-function intersect(samples) {
-  const [first, ...rest] = samples;
-  if (!first) return [];
-  return [...first].filter((name) => rest.every((other) => other.has(name))).sort();
-}
-function reportedChecks(jobs) {
-  return new Set(
-    jobs.filter((job) => job.conclusion !== "skipped").map((job) => job.name)
-  );
+function missingChecks(required, reported) {
+  return required.filter((name) => !reported.has(name));
 }
 
 // src/protect.ts
-async function discoverChecks(api, repo, samplePulls) {
-  const heads = await api.mergedPullHeads(repo);
-  const samples = [];
-  for (const sha of heads) {
-    if (samples.length === samplePulls) break;
-    const names = reportedChecks(await api.jobs(repo, sha));
-    if (names.size > 0) samples.push(names);
-  }
-  return intersect(samples);
-}
-async function protect(api, repo, isPrivate, options) {
+async function protect(api, repo, isPrivate, options, defaultBranch) {
   const found = (await api.rulesets(repo)).find(
     (rule) => rule.name === options.name
   );
-  const discovered = await discoverChecks(api, repo, options.samplePulls);
-  const kept = found ? existingChecks(await api.ruleset(repo, found.id)) : [];
-  const checks = discovered.length > 0 ? discovered : kept;
-  if (options.apply) {
-    await api.write(
-      repo,
-      buildRuleset({
-        checks,
-        name: options.name,
-        requirePullRequest: options.requirePullRequest
-      }),
-      found?.id
-    );
-  }
-  return {
-    action: found ? "update" : "create",
+  const checks = options.requiredChecks;
+  const missing = missingChecks(
+    checks,
+    await reportedChecks(api, repo, defaultBranch, checks)
+  );
+  const base = {
     branches: [],
     checks,
+    missing,
     private: isPrivate,
     repo,
     settings: [],
     unmerged: [],
     violations: []
   };
+  if (missing.length > 0) return { ...base, action: "skip" };
+  if (options.apply) {
+    await api.write(
+      repo,
+      buildRuleset({
+        checks,
+        name: options.name,
+        requirePullRequest: options.requirePullRequest,
+        strictChecks: options.strictChecks
+      }),
+      found?.id
+    );
+  }
+  return { ...base, action: found ? "update" : "create" };
 }
 async function run(api, options) {
-  const repos = options.repos.length > 0 ? await api.visibility(options.repos) : await api.ownRepos();
+  const skipped = new Set(options.skipRepos.map((name) => name.toLowerCase()));
+  const listed = options.repos.length > 0 ? await api.visibility(options.repos) : await api.ownRepos();
+  const repos = listed.filter(({ name }) => !skipped.has(name.toLowerCase()));
   const results2 = [];
   for (const { name, private: isPrivate } of repos) {
     try {
-      const protectedRepo = await protect(api, name, isPrivate, options);
-      results2.push(await enforce(api, protectedRepo, options));
+      const current = await api.settings(name);
+      const protectedRepo = await protect(
+        api,
+        name,
+        isPrivate,
+        options,
+        current.default_branch
+      );
+      results2.push(await enforce(api, protectedRepo, current, options));
     } catch (error) {
       results2.push({
         action: "update",
         branches: [],
         checks: [],
         error: error instanceof Error ? error.message : String(error),
+        missing: [],
         private: isPrivate,
         repo: name,
         settings: [],
@@ -6074,8 +6052,7 @@ async function run(api, options) {
   }
   return results2;
 }
-async function enforce(api, result, options) {
-  const current = await api.settings(result.repo);
+async function enforce(api, result, current, options) {
   const patch = settingsPatch(current, options);
   const changed = Object.keys(patch);
   if (options.apply && changed.length > 0) {
@@ -6095,6 +6072,12 @@ async function enforce(api, result, options) {
     violations: options.requireMetadata ? metadataViolations(current, options.minTopics) : []
   };
 }
+async function reportedChecks(api, repo, defaultBranch, required) {
+  if (required.length === 0) return /* @__PURE__ */ new Set();
+  const refs = [defaultBranch, ...await api.latestPullHeads(repo)];
+  const names2 = await Promise.all(refs.map((ref) => api.checkRuns(repo, ref)));
+  return new Set(names2.flat());
+}
 
 // src/summary.ts
 function format(result, apply2) {
@@ -6109,7 +6092,7 @@ function report(results2, apply2) {
     (result) => result.private ? [] : [format(result, apply2), ...details(result, apply2)]
   );
   const hidden = results2.filter((result) => result.private);
-  for (const action of ["create", "update"]) {
+  for (const action of ["create", "update", "skip"]) {
     const count = hidden.filter(
       (result) => result.error === void 0 && result.action === action
     ).length;
@@ -6140,6 +6123,9 @@ function details(result, apply2) {
       `${result.repo}: ${apply2 ? "updated" : "would update"} settings [${result.settings.join(", ")}]`
     );
   }
+  for (const name of result.missing) {
+    lines.push(`${result.repo}: missing-required-check: ${name}`);
+  }
   for (const violation of result.violations) {
     lines.push(`${result.repo}: metadata: ${violation}`);
   }
@@ -6165,6 +6151,10 @@ function hiddenFindings(hidden, apply2) {
       "metadata violations"
     ],
     [
+      quiet.filter((result) => result.missing.length > 0),
+      "missing-required-check violations"
+    ],
+    [
       quiet.filter((result) => result.branches.length > 0),
       apply2 ? "merged branches deleted" : "merged branches would be deleted"
     ],
@@ -6183,6 +6173,7 @@ function redact(message, result) {
   return message.replaceAll(result.repo, "<redacted>");
 }
 function verb(action, apply2) {
+  if (action === "skip") return "ruleset left untouched";
   if (!apply2) return `would ${action}`;
   return action === "create" ? "created" : "updated";
 }
@@ -6201,8 +6192,10 @@ var { positionals, values } = parseArgs({
     "no-metadata": { type: "boolean" },
     "no-pull-request": { type: "boolean" },
     "owner": { type: "string" },
+    "required-checks": { type: "string" },
     "ruleset-name": { type: "string" },
-    "sample-pulls": { type: "string" }
+    "skip-repos": { type: "string" },
+    "strict-checks": { type: "boolean" }
   }
 });
 var token = process.env.GITHUB_TOKEN ?? "";
@@ -6217,7 +6210,7 @@ if (!owner) {
 }
 if (positionals.length === 0 && values.all !== true) {
   console.error(
-    "usage: protect-main [--apply] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)"
+    "usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)"
   );
   process.exit(1);
 }
@@ -6232,9 +6225,11 @@ var results = await run(
     minTopics: values["min-topics"] ?? "",
     name: values["ruleset-name"] ?? "",
     repos: positionals.join(" "),
+    requiredChecks: values["required-checks"] ?? "check",
     requireMetadata: values["no-metadata"] !== true,
     requirePullRequest: values["no-pull-request"] !== true,
-    samplePulls: values["sample-pulls"] ?? ""
+    skipRepos: values["skip-repos"] ?? "",
+    strictChecks: values["strict-checks"] === true
   })
 );
 for (const line of report(results, apply)) console.log(line);

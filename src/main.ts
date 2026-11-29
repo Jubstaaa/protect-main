@@ -16,7 +16,8 @@ export async function main(inputs: Inputs): Promise<void> {
     await core.summary.addRaw(summary(results, inputs.apply)).write()
 
     const violations = results.reduce(
-        (total, result) => total + result.violations.length,
+        (total, result) =>
+            total + result.violations.length + result.missing.length,
         0
     )
     core.setOutput('metadata-violations', String(violations))

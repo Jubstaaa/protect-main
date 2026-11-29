@@ -1,8 +1,8 @@
 # protect-main
 
-Keep every repository in step with the account standard: a branch ruleset that matches the checks your pull requests actually report, the merge settings, the repository metadata and the stale branches.
+Keep every repository in step with the account standard: a static branch ruleset, the merge settings, the repository metadata and the stale branches.
 
-Standards rot. You set them up once, then a workflow gets renamed, a job becomes a matrix, a repository is created and nobody remembers. This runs on a schedule and fixes all three.
+Standards rot. You set them up once, then a repository is created and nobody remembers. This runs on a schedule and fixes all three.
 
 ## Usage
 
@@ -27,7 +27,7 @@ jobs:
                   private-key: ${{ secrets.APP_PRIVATE_KEY }}
                   permission-administration: write
                   permission-pull-requests: read
-                  permission-actions: read
+                  permission-checks: read
             - uses: Jubstaaa/protect-main@v1
               with:
                   token: ${{ steps.app.outputs.token }}
@@ -49,7 +49,9 @@ repositories, and as a personal access token the ones the account owns.
 | `apply`                  | `false`                        | write the ruleset; left false it only reports what it would do                                                                                                             |
 | `require-pull-request`   | `true`                         | require a pull request on the default branch                                                                                                                               |
 | `ruleset-name`           | `protect-main`                 | the ruleset it creates and keeps updated                                                                                                                                   |
-| `sample-pulls`           | `3`                            | how many merged pull requests a check must appear in to become required                                                                                                    |
+| `required-checks`        | `check`                        | status checks every pull request must pass, comma separated, exact names; may be empty. See below                                                                          |
+| `strict-checks`          | `false`                        | require the branch to be up to date before merging; with `true` every merge forces the next pull request to rebase                                                         |
+| `skip-repos`             | none                           | repository names to leave out, whitespace or comma separated                                                                                                               |
 | `delete-branch-on-merge` | `true`                         | turn on the repository setting that deletes a branch once its pull request merges; written only when `apply` is true                                                       |
 | `merge-methods`          | `squash`                       | allowed merge methods, a comma list of `squash`, `merge` and `rebase`; written only when `apply` is true                                                                   |
 | `require-metadata`       | `true`                         | report a description that is empty, lacks a final period, passes 120 characters or holds an emoji or an em or en dash, an empty homepage, or too few topics; never written |
@@ -57,7 +59,7 @@ repositories, and as a personal access token the ones the account owns.
 | `fail-on-metadata`       | `true`                         | fail the job, after every repository is processed, when there are metadata violations                                                                                      |
 | `delete-merged-branches` | `false`                        | delete branches whose latest pull request is merged or closed; written only when `apply` is true                                                                           |
 
-It writes the same report to the job summary, and fails the job if any repository errored. The `metadata-violations` output holds the number of metadata violations.
+It writes the same report to the job summary, and fails the job if any repository errored. The `metadata-violations` output holds the number of metadata and `missing-required-check` violations.
 
 ### Repository settings
 
@@ -82,11 +84,11 @@ that lasts an hour and is revoked when the job ends.
 Install the App on the repositories you want covered — or on all of them, so new
 ones are included — with three repository permissions:
 
-| Permission                         | Why                                       |
-| ---------------------------------- | ----------------------------------------- |
-| **Administration: Read and write** | the ruleset itself                        |
-| **Pull requests: Read**            | finding the recently merged pull requests |
-| **Actions: Read**                  | reading the jobs those pull requests ran  |
+| Permission                         | Why                                   |
+| ---------------------------------- | ------------------------------------- |
+| **Administration: Read and write** | the ruleset itself                    |
+| **Pull requests: Read**            | finding the latest pull request heads |
+| **Checks: Read**                   | verifying the required checks exist   |
 
 Granting only the first works on public repositories, because their pull
 requests are readable by anyone, and returns 403 on every private one.
@@ -103,7 +105,7 @@ GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --all
 GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --apply my-repo other-repo
 ```
 
-Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name`, `--sample-pulls`, `--merge-methods`, `--min-topics` and `--delete-merged-branches` match the action's inputs; `--no-delete-branch-on-merge`, `--no-metadata` and `--no-fail-on-metadata` turn the matching input off.
+Dry run unless you pass `--apply`. `--no-pull-request`, `--owner`, `--ruleset-name`, `--required-checks`, `--strict-checks`, `--skip-repos`, `--merge-methods`, `--min-topics` and `--delete-merged-branches` match the action's inputs; `--no-delete-branch-on-merge`, `--no-metadata` and `--no-fail-on-metadata` turn the matching input off.
 
 ## What it writes
 
@@ -112,28 +114,19 @@ Repository settings and branch deletions are described above. A ruleset named `p
 - the branch cannot be deleted;
 - the branch cannot be force-pushed;
 - changes land through a pull request — **no approval is required**, so you can still merge your own work, but nothing reaches the default branch unreviewed by CI;
-- every check your pull requests report has to pass, and the branch has to be up to date.
+- every check named in `required-checks` has to pass, and with `strict-checks` the branch has to be up to date.
 
 Set `require-pull-request: false` if you push to the default branch directly.
 
-## Where the required checks come from
+## The required checks are a standard, not a discovery
 
-Not from your workflow files. The job key in `ci.yml` is only the reported name for a plain job — a matrix job or a reusable-workflow caller reports something else entirely:
+`required-checks` is the same list for every repository, `check` by default. Nothing is read from workflow files or from recent pull requests, so a job that only runs for one bot can never become required.
 
-| in the workflow | what the pull request reports |
-| --------------- | ----------------------------- |
-| `quality-gate`  | `quality-gate (bun) / gate`   |
-| `app`           | `app (rust + typescript)`     |
+A ruleset that requires a name nobody reports blocks every pull request in that repository, permanently. So before writing a repository's ruleset it looks for a check run named exactly each required name on the default branch's head, the latest open pull request's head or the latest merged pull request's head. If one is missing, that repository's ruleset is **not written**, whatever its current state, and the run reports `<repo>: missing-required-check: <name>`. The `metadata-violations` output counts it and `fail-on-metadata` fails the run, so a repository that has not migrated is neither locked nor forgotten. Names are matched exactly, so a job from a reusable workflow has to be listed as it is reported, for example `check / gate`.
 
-A ruleset that requires a context nobody reports blocks every pull request in that repository, permanently. So the contexts come from the **jobs of the workflow runs on recently merged pull requests**, which is by definition what a pull request will report. The Actions API is used rather than the Checks API: a fine-grained token cannot be granted read access to checks at all, and the job names it returns are identical — `quality-gate (bun) / gate` is reported the same way by both.
+With an empty `required-checks` no check is verified or required.
 
-Three rules keep that honest:
-
-- a check has to appear in **all** of the sampled pull requests (`sample-pulls`, 3 by default), so a job that only runs for Renovate never becomes required;
-- only GitHub Actions jobs count, so a third-party app cannot block your merges by being removed from the repository — the Actions API returns nothing else;
-- skipped jobs are ignored.
-
-And it never weakens what is already there: if nothing is discovered — a new repository, a quiet one — whatever the ruleset already requires is kept, and the repository still gets the deletion and force-push rules.
+`strict-checks` is off by default: requiring the branch to be up to date makes every merge force the next pull request to rebase.
 
 ## Private repositories are never named
 
