@@ -1,6 +1,6 @@
 {
     "name": "@jubstaa/protect-main",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "description": "Keep a branch ruleset in step with the checks your pull requests actually report, across every repository.",
     "repository": {
         "type": "git",
