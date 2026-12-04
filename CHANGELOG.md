@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/Jubstaaa/protect-main/compare/v1.3.1...v1.3.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update cross-spawn to 7.1 for GHSA-ghv9-86vm-4v8m ([#39](https://github.com/Jubstaaa/protect-main/issues/39)) ([bc2c710](https://github.com/Jubstaaa/protect-main/commit/bc2c7102b75a330557c09972bfecb6f919d4187c))
+
 ## [1.3.1](https://github.com/Jubstaaa/protect-main/compare/v1.3.0...v1.3.1) (2026-11-29)
 
 
