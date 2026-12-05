@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.2](https://github.com/Jubstaaa/protect-main/compare/v1.3.1...v1.3.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** move cross-spawn past GHSA-w3gc-668g-rf8f ([#47](https://github.com/Jubstaaa/protect-main/issues/47)) ([faf23d0](https://github.com/Jubstaaa/protect-main/commit/faf23d0bfaa946f96bd12ebf0a109b74ba501c0f))
+* **deps:** update cross-spawn to 7.1 for GHSA-ghv9-86vm-4v8m ([#39](https://github.com/Jubstaaa/protect-main/issues/39)) ([bc2c710](https://github.com/Jubstaaa/protect-main/commit/bc2c7102b75a330557c09972bfecb6f919d4187c))
+
 ## [1.3.1](https://github.com/Jubstaaa/protect-main/compare/v1.3.0...v1.3.1) (2026-11-29)
 
 
