@@ -18,11 +18,13 @@
     "scripts": {
         "audit": "bun audit --audit-level=high",
         "build": "esbuild src/index.ts src/cli.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+        "dev": "vitest --watch",
         "format": "prettier . --write",
         "format:check": "prettier . --check",
         "lint": "eslint .",
         "test": "vitest run",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build && git diff --exit-code --stat -- dist"
     },
     "dependencies": {
         "@actions/core": "^3.0.1",
@@ -35,6 +37,7 @@
         "@types/node": "^26.6.6",
         "esbuild": "^0.28.2",
         "eslint": "^10.15.0",
+        "lefthook": "^2.3.2",
         "prettier": "^3.10.1",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
         "vitest": "^5.1.1"
