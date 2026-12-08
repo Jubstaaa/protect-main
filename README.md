@@ -87,13 +87,19 @@ It is a dry run unless `--apply` is given. The flags match the action's inputs, 
 
 ## Development
 
+Requires Docker only.
+
 ```sh
-bun install
-bun run lint && bun run typecheck && bun run test
-bun run build
+docker compose up --watch
 ```
 
-`dist/` is committed because the action runs it directly; CI fails when it is stale.
+This installs the dependencies inside the container and runs the tests in watch mode; saving a file reruns them. The first run also installs the lefthook `pre-push` hook, which runs `bun run verify` (format, lint, typecheck, test and build, then a check that `dist/` matches the source) in the container before every push; if the hook is missing, write it with `docker compose run --rm dev bunx lefthook install`. Run the same checks by hand with:
+
+```sh
+docker compose run --rm dev bun run verify
+```
+
+`dist/` is committed because the action runs it directly; CI and `verify` fail when it is stale, so commit the output of `docker compose run --rm dev bun run build`.
 
 ## Deployment
 
