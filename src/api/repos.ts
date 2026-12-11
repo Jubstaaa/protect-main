@@ -17,11 +17,15 @@ export function reposApi(
     return {
         ownRepos: async () => {
             const repos = await installationRepos(octokit).catch(
-                async () =>
-                    await octokit.paginate(
+                async (error: unknown) => {
+                    // A personal token cannot list installation repositories;
+                    // any other failure (rate limit, 5xx) must surface.
+                    if (!isNotInstallationToken(error)) throw error
+                    return await octokit.paginate(
                         octokit.repos.listForAuthenticatedUser,
                         { affiliation: 'owner', per_page: 100 }
                     )
+                }
             )
 
             return repos
@@ -71,6 +75,16 @@ async function installationRepos(octokit: Client): Promise<RepoListing[]> {
     return octokit.paginate(octokit.apps.listReposAccessibleToInstallation, {
         per_page: 100,
     })
+}
+
+function isNotInstallationToken(error: unknown): boolean {
+    if (typeof error !== 'object' || error === null) return false
+    const { message, status } = error as { message?: unknown; status?: unknown }
+    return (
+        (status === 401 || status === 403) &&
+        typeof message === 'string' &&
+        /installation/i.test(message)
+    )
 }
 
 function mergeSettings(data: {

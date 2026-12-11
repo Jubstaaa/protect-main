@@ -1,15 +1,22 @@
 import type { Api } from './api.js'
+import type { Ruleset, RulesetBody } from './rules.js'
 import type { RepoSettings, Standard } from './settings.js'
 
 import { cleanBranches } from './branches.js'
 import { actionsPatch, securityDrift } from './hardening.js'
-import { buildRuleset, missingChecks } from './rules.js'
+import {
+    buildRuleset,
+    buildTagRuleset,
+    matches,
+    missingChecks,
+} from './rules.js'
 import { metadataViolations, settingsPatch } from './settings.js'
 
 export interface Options extends Standard {
     apply: boolean
     deleteMergedBranches: boolean
     name: string
+    releaseApp: string
     repos: string[]
     requiredChecks: string[]
     requirePullRequest: boolean
@@ -18,7 +25,7 @@ export interface Options extends Standard {
 }
 
 export interface Result {
-    action: 'create' | 'error' | 'skip' | 'update'
+    action: 'error' | Sync
     applied?: string[]
     branches: string[]
     checks: string[]
@@ -27,21 +34,23 @@ export interface Result {
     private: boolean
     repo: string
     settings: string[]
+    tags?: Sync
     unavailable: string[]
     unmerged: string[]
     violations: string[]
 }
+
+type Sync = 'create' | 'unchanged' | 'update'
 
 export async function protect(
     api: Api,
     repo: string,
     isPrivate: boolean,
     options: Options,
-    defaultBranch: string
+    defaultBranch: string,
+    releaseAppId?: number
 ): Promise<Result> {
-    const found = (await api.rulesets(repo)).find(
-        rule => rule.name === options.name
-    )
+    const existing = await api.rulesets(repo)
     const checks = options.requiredChecks
     const missing = missingChecks(
         checks,
@@ -59,22 +68,40 @@ export async function protect(
         violations: [],
     }
 
-    if (missing.length > 0) return { ...base, action: 'skip' }
+    // A required check the repository never reported would block every merge,
+    // so until it reports one the ruleset holds the other rules only.
+    const action = await sync(
+        api,
+        repo,
+        existing,
+        buildRuleset({
+            checks: missing.length > 0 ? [] : checks,
+            name: options.name,
+            requirePullRequest: options.requirePullRequest,
+            strictChecks: options.strictChecks,
+        }),
+        options.apply
+    )
+    if (releaseAppId === undefined) return { ...base, action }
 
-    if (options.apply) {
-        await api.write(
+    try {
+        const tags = await sync(
+            api,
             repo,
-            buildRuleset({
-                checks,
-                name: options.name,
-                requirePullRequest: options.requirePullRequest,
-                strictChecks: options.strictChecks,
+            existing,
+            buildTagRuleset({
+                appId: releaseAppId,
+                name: `${options.name}-tags`,
             }),
-            found?.id
+            options.apply
         )
+        return { ...base, action, tags }
+    } catch (error) {
+        // GitHub answers 422 when the bypass App is not installed on the
+        // repository; the branch ruleset is already written, so report it.
+        if (statusOf(error) !== 422) throw error
+        return { ...base, action, unavailable: ['tag ruleset'] }
     }
-
-    return { ...base, action: found ? 'update' : 'create' }
 }
 
 export async function run(api: Api, options: Options): Promise<Result[]> {
@@ -84,6 +111,9 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
             ? await api.visibility(options.repos)
             : await api.ownRepos()
     const repos = listed.filter(({ name }) => !skipped.has(name.toLowerCase()))
+    const releaseAppId = options.releaseApp
+        ? await api.appId(options.releaseApp)
+        : undefined
     const results: Result[] = []
 
     for (const { name, private: isPrivate } of repos) {
@@ -95,10 +125,15 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
                 name,
                 isPrivate,
                 options,
-                current.default_branch
+                current.default_branch,
+                releaseAppId
             )
-            if (options.apply && protectedRepo.action !== 'skip') {
-                applied.push('ruleset')
+            if (options.apply) {
+                if (protectedRepo.action !== 'unchanged')
+                    applied.push('ruleset')
+                if (protectedRepo.tags && protectedRepo.tags !== 'unchanged') {
+                    applied.push('tag ruleset')
+                }
             }
             results.push(
                 await enforce(api, protectedRepo, current, options, applied)
@@ -158,7 +193,7 @@ async function enforce(
         ...result,
         branches: cleanup.removed,
         settings: changed,
-        unavailable: security.unavailable,
+        unavailable: [...result.unavailable, ...security.unavailable],
         unmerged: cleanup.unmerged,
         violations: options.requireMetadata
             ? metadataViolations(current, options.minTopics)
@@ -215,4 +250,26 @@ async function reportedChecks(
     const names = await Promise.all(shas.map(sha => api.checkRuns(repo, sha)))
 
     return new Set(names.flat())
+}
+
+function statusOf(error: unknown): unknown {
+    return typeof error === 'object' && error !== null && 'status' in error
+        ? error.status
+        : undefined
+}
+
+async function sync(
+    api: Api,
+    repo: string,
+    existing: Ruleset[],
+    body: RulesetBody,
+    apply: boolean
+): Promise<Sync> {
+    const found = existing.find(rule => rule.name === body.name)
+    if (found && matches(await api.ruleset(repo, found.id), body)) {
+        return 'unchanged'
+    }
+    if (apply) await api.write(repo, body, found?.id)
+
+    return found ? 'update' : 'create'
 }

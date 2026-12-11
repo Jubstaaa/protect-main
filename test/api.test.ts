@@ -241,3 +241,54 @@ describe('createApi hardening', () => {
         ).rejects.toThrow('boom')
     })
 })
+
+describe('createApi ownRepos', () => {
+    const repo = (name: string) => ({
+        archived: false,
+        fork: false,
+        name,
+        owner: { login: 'me' },
+        private: false,
+    })
+
+    it('falls back to the user listing for a token that is not an installation token', async () => {
+        stubFetch(url =>
+            url.includes('/installation/repositories')
+                ? reply(403, {
+                      message:
+                          'You must authenticate with an installation access token in order to list repositories for an installation.',
+                  })
+                : reply(200, [repo('app')])
+        )
+
+        const api = createApi('token', 'me')
+        expect(await api.ownRepos()).toEqual([{ name: 'app', private: false }])
+    })
+
+    it('surfaces any other failure of the installation listing', async () => {
+        const fetchMock = stubFetch(url =>
+            url.includes('/installation/repositories')
+                ? reply(500, { message: 'boom' })
+                : reply(200, [repo('app')])
+        )
+
+        const api = createApi('token', 'me')
+        await expect(api.ownRepos()).rejects.toThrow('boom')
+        expect(
+            fetchMock.mock.calls.some(([input]) =>
+                String(input instanceof Request ? input.url : input).includes(
+                    '/user/repos'
+                )
+            )
+        ).toBe(false)
+    })
+})
+
+describe('createApi rulesets', () => {
+    it('resolves an App slug to its id', async () => {
+        stubFetch(() => reply(200, { id: 42, slug: 'release-app' }))
+
+        const api = createApi('token', 'me')
+        expect(await api.appId('release-app')).toBe(42)
+    })
+})

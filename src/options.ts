@@ -15,6 +15,7 @@ export interface RawOptions {
     mergeMethods: string
     minTopics: string
     name: string
+    releaseApp: string
     repos: string
     requiredChecks: string
     requireMetadata: boolean
@@ -41,6 +42,7 @@ export function resolveOptions(raw: RawOptions): Options {
         mergeMethods: parseMergeMethods(raw.mergeMethods),
         minTopics: wholeNumber('min-topics', raw.minTopics, DEFAULT_MIN_TOPICS),
         name: raw.name || DEFAULT_NAME,
+        releaseApp: raw.releaseApp.trim(),
         repos: names(raw.repos),
         requiredChecks: raw.requiredChecks
             .split(',')

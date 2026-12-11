@@ -29,10 +29,17 @@ jobs:
               with:
                   client-id: ${{ vars.RULESET_APP_CLIENT_ID }}
                   private-key: ${{ secrets.RULESET_APP_PRIVATE_KEY }}
-                  owner: ${{ github.repository_owner }}
+                  # Every repository of the owner is the job's scope; the
+                  # permissions below narrow what the token can do in them.
+                  owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
+                  permission-administration: write
+                  permission-pull-requests: read
+                  permission-actions: read
+                  permission-secret-scanning-alerts: write
             - uses: ./
               with:
                   token: ${{ steps.app.outputs.token }}
                   apply: ${{ github.event_name == 'schedule' || inputs.apply }}
                   required-checks: check,title / title
+                  release-app: jubstaa-release
                   delete-merged-branches: false

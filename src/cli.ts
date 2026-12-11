@@ -25,6 +25,7 @@ const { positionals, values } = parseArgs({
         'no-pull-request': { type: 'boolean' },
         'no-security-features': { type: 'boolean' },
         'owner': { type: 'string' },
+        'release-app': { type: 'string' },
         'required-checks': { type: 'string' },
         'ruleset-name': { type: 'string' },
         'skip-repos': { type: 'string' },
@@ -46,7 +47,7 @@ if (!owner) {
 
 if (positionals.length === 0 && values.all !== true) {
     console.error(
-        'usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)'
+        'usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] [--release-app <slug>] --owner <account> (--all | <repo...>)'
     )
     process.exit(1)
 }
@@ -67,6 +68,7 @@ const results = await run(
         mergeMethods: values['merge-methods'] ?? '',
         minTopics: values['min-topics'] ?? '',
         name: values['ruleset-name'] ?? '',
+        releaseApp: values['release-app'] ?? '',
         repos: positionals.join(' '),
         requiredChecks: values['required-checks'] ?? 'check',
         requireMetadata: values['no-metadata'] !== true,
@@ -81,7 +83,9 @@ for (const line of report(results, apply)) console.log(line)
 if (results.some(result => result.error !== undefined)) process.exitCode = 1
 if (
     values['no-fail-on-metadata'] !== true &&
-    results.some(result => result.violations.length > 0)
+    results.some(
+        result => result.violations.length > 0 || result.missing.length > 0
+    )
 ) {
     process.exitCode = 1
 }

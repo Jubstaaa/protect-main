@@ -47,6 +47,8 @@ export interface FakeState {
     privateRepos?: string[]
     pulls?: Record<string, BranchPull[]>
     repos?: string[]
+    /** What GET /rulesets/{id} answers, keyed by repo@id; unset means drift. */
+    rulesetBodies?: Record<string, Partial<RulesetBody>>
     rulesets?: Record<string, Ruleset[]>
     settings?: Record<string, Partial<RepoSettings>>
     unavailable?: Record<string, SecurityFeature[]>
@@ -92,6 +94,10 @@ export function fakeApi(state: FakeState): {
             Promise.resolve({ ...compliantActions, ...state.actions?.[repo] }),
         ahead: (repo, _base, head) =>
             Promise.resolve(state.ahead?.[`${repo}@${head}`] ?? 0),
+        appId: slug =>
+            slug === 'release-app'
+                ? Promise.resolve(42)
+                : Promise.reject(new Error(`GitHub App ${slug} not found`)),
         branches: repo => Promise.resolve(state.branches?.[repo] ?? []),
         branchHeads: (repo, branch) => {
             const sha = state.branchHeads?.[`${repo}@${branch}`]
@@ -123,6 +129,15 @@ export function fakeApi(state: FakeState): {
                     private: state.privateRepos?.includes(name) ?? false,
                 }))
             ),
+        ruleset: (repo, id) =>
+            Promise.resolve({
+                conditions: { ref_name: { exclude: [], include: [] } },
+                enforcement: 'disabled',
+                name: '',
+                rules: [],
+                target: 'branch',
+                ...state.rulesetBodies?.[`${repo}@${String(id)}`],
+            }),
         rulesets: repo => {
             if (state.failOn?.includes(repo)) {
                 return Promise.reject(new Error('no administration access'))
