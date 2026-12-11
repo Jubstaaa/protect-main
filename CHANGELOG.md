@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/Jubstaaa/protect-main/compare/v1.3.2...v1.4.0) (2026-12-11)
+
+
+### Features
+
+* protect tags and keep base rules where a required check is missing ([#74](https://github.com/Jubstaaa/protect-main/issues/74)) ([6a3ac15](https://github.com/Jubstaaa/protect-main/commit/6a3ac15e65ca24948c55fc85efb614364c5b2029))
+* run local development in Docker ([#64](https://github.com/Jubstaaa/protect-main/issues/64)) ([19a21fe](https://github.com/Jubstaaa/protect-main/commit/19a21fe93dca9719103f478a56584b8839be5bf6))
+
 ## [1.3.2](https://github.com/Jubstaaa/protect-main/compare/v1.3.1...v1.3.2) (2026-12-05)
 
 
