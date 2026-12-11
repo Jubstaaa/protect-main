@@ -1882,11 +1882,11 @@ function removeNonChars(variableName) {
   return variableName.replace(/(?:^\W+)|(?:(?<!\W)\W+$)/g, "").split(/,/);
 }
 function extractUrlVariableNames(url) {
-  const matches = url.match(urlVariableRegex);
-  if (!matches) {
+  const matches2 = url.match(urlVariableRegex);
+  if (!matches2) {
     return [];
   }
-  return matches.map(removeNonChars).reduce((a, b) => a.concat(b), []);
+  return matches2.map(removeNonChars).reduce((a, b) => a.concat(b), []);
 }
 function omit(object, keysToOmit) {
   const result = { __proto__: null };
@@ -2705,8 +2705,8 @@ async function fetchWrapper(requestOptions) {
     data: ""
   };
   if ("deprecation" in responseHeaders) {
-    const matches = responseHeaders.link && responseHeaders.link.match(/<([^<>]+)>; rel="deprecation"/);
-    const deprecationLink = matches && matches.pop();
+    const matches2 = responseHeaders.link && responseHeaders.link.match(/<([^<>]+)>; rel="deprecation"/);
+    const deprecationLink = matches2 && matches2.pop();
     log.warn(
       `[@octokit/request] "${requestOptions.method} ${requestOptions.url}" is deprecated. It is scheduled to be removed on ${responseHeaders.sunset}${deprecationLink ? `. See ${deprecationLink}` : ""}`
     );
@@ -5846,10 +5846,13 @@ function reposApi(octokit, owner2) {
   return {
     ownRepos: async () => {
       const repos = await installationRepos(octokit).catch(
-        async () => await octokit.paginate(
-          octokit.repos.listForAuthenticatedUser,
-          { affiliation: "owner", per_page: 100 }
-        )
+        async (error) => {
+          if (!isNotInstallationToken(error)) throw error;
+          return await octokit.paginate(
+            octokit.repos.listForAuthenticatedUser,
+            { affiliation: "owner", per_page: 100 }
+          );
+        }
       );
       return repos.filter((repo) => !repo.archived && !repo.fork).filter(
         (repo) => repo.owner.login.toLowerCase() === owner2.toLowerCase()
@@ -5890,6 +5893,11 @@ async function installationRepos(octokit) {
     per_page: 100
   });
 }
+function isNotInstallationToken(error) {
+  if (typeof error !== "object" || error === null) return false;
+  const { message, status } = error;
+  return (status === 401 || status === 403) && typeof message === "string" && /installation/i.test(message);
+}
 function mergeSettings(data) {
   return {
     allow_auto_merge: data.allow_auto_merge ?? false,
@@ -5912,12 +5920,26 @@ function scanning(analysis) {
 // src/api/rulesets.ts
 function rulesetsApi(octokit, owner2) {
   return {
-    rulesets: async (repo) => {
+    appId: async (slug) => {
+      const { data } = await octokit.request("GET /apps/{app_slug}", {
+        app_slug: slug
+      });
+      if (!data) throw new Error(`GitHub App ${slug} not found`);
+      return data.id;
+    },
+    ruleset: async (repo, id) => {
       const response = await octokit.request(
-        "GET /repos/{owner}/{repo}/rulesets",
-        { owner: owner2, repo }
+        "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}",
+        { owner: owner2, repo, ruleset_id: id }
       );
-      const rulesets = response.data;
+      const body = response.data;
+      return body;
+    },
+    rulesets: async (repo) => {
+      const rulesets = await octokit.paginate(
+        "GET /repos/{owner}/{repo}/rulesets",
+        { owner: owner2, per_page: 100, repo }
+      );
       return rulesets;
     },
     write: async (repo, body, id) => {
@@ -6048,6 +6070,7 @@ function resolveOptions(raw) {
     mergeMethods: parseMergeMethods(raw.mergeMethods),
     minTopics: wholeNumber("min-topics", raw.minTopics, DEFAULT_MIN_TOPICS),
     name: raw.name || DEFAULT_NAME,
+    releaseApp: raw.releaseApp.trim(),
     repos: names(raw.repos),
     requiredChecks: raw.requiredChecks.split(",").map((name) => name.trim()).filter(Boolean),
     requireMetadata: raw.requireMetadata,
@@ -6147,6 +6170,7 @@ function buildRuleset({
     });
   }
   return {
+    bypass_actors: [],
     conditions: { ref_name: { exclude: [], include: ["~DEFAULT_BRANCH"] } },
     enforcement: "active",
     name,
@@ -6154,15 +6178,45 @@ function buildRuleset({
     target: "branch"
   };
 }
+function buildTagRuleset({
+  appId,
+  name
+}) {
+  return {
+    bypass_actors: [
+      {
+        actor_id: appId,
+        actor_type: "Integration",
+        bypass_mode: "always"
+      }
+    ],
+    conditions: { ref_name: { exclude: [], include: ["~ALL"] } },
+    enforcement: "active",
+    name,
+    rules: [{ type: "deletion" }, { type: "update" }],
+    target: "tag"
+  };
+}
+function matches(current, wanted) {
+  if (Array.isArray(wanted)) {
+    return Array.isArray(current) && current.length === wanted.length && wanted.every((item) => current.some((have) => matches(have, item)));
+  }
+  if (typeof wanted === "object" && wanted !== null) {
+    if (typeof current !== "object" || current === null) return false;
+    const have = current;
+    return Object.entries(wanted).every(
+      ([key, value]) => matches(have[key], value)
+    );
+  }
+  return current === wanted;
+}
 function missingChecks(required, reported) {
   return required.filter((name) => !reported.has(name));
 }
 
 // src/protect.ts
-async function protect(api, repo, isPrivate, options, defaultBranch) {
-  const found = (await api.rulesets(repo)).find(
-    (rule) => rule.name === options.name
-  );
+async function protect(api, repo, isPrivate, options, defaultBranch, releaseAppId) {
+  const existing = await api.rulesets(repo);
   const checks = options.requiredChecks;
   const missing = missingChecks(
     checks,
@@ -6179,25 +6233,41 @@ async function protect(api, repo, isPrivate, options, defaultBranch) {
     unmerged: [],
     violations: []
   };
-  if (missing.length > 0) return { ...base, action: "skip" };
-  if (options.apply) {
-    await api.write(
+  const action = await sync(
+    api,
+    repo,
+    existing,
+    buildRuleset({
+      checks: missing.length > 0 ? [] : checks,
+      name: options.name,
+      requirePullRequest: options.requirePullRequest,
+      strictChecks: options.strictChecks
+    }),
+    options.apply
+  );
+  if (releaseAppId === void 0) return { ...base, action };
+  try {
+    const tags = await sync(
+      api,
       repo,
-      buildRuleset({
-        checks,
-        name: options.name,
-        requirePullRequest: options.requirePullRequest,
-        strictChecks: options.strictChecks
+      existing,
+      buildTagRuleset({
+        appId: releaseAppId,
+        name: `${options.name}-tags`
       }),
-      found?.id
+      options.apply
     );
+    return { ...base, action, tags };
+  } catch (error) {
+    if (statusOf(error) !== 422) throw error;
+    return { ...base, action, unavailable: ["tag ruleset"] };
   }
-  return { ...base, action: found ? "update" : "create" };
 }
 async function run(api, options) {
   const skipped = new Set(options.skipRepos.map((name) => name.toLowerCase()));
   const listed = options.repos.length > 0 ? await api.visibility(options.repos) : await api.ownRepos();
   const repos = listed.filter(({ name }) => !skipped.has(name.toLowerCase()));
+  const releaseAppId = options.releaseApp ? await api.appId(options.releaseApp) : void 0;
   const results2 = [];
   for (const { name, private: isPrivate } of repos) {
     const applied = [];
@@ -6208,10 +6278,15 @@ async function run(api, options) {
         name,
         isPrivate,
         options,
-        current.default_branch
+        current.default_branch,
+        releaseAppId
       );
-      if (options.apply && protectedRepo.action !== "skip") {
-        applied.push("ruleset");
+      if (options.apply) {
+        if (protectedRepo.action !== "unchanged")
+          applied.push("ruleset");
+        if (protectedRepo.tags && protectedRepo.tags !== "unchanged") {
+          applied.push("tag ruleset");
+        }
       }
       results2.push(
         await enforce(api, protectedRepo, current, options, applied)
@@ -6257,7 +6332,7 @@ async function enforce(api, result, current, options, applied) {
     ...result,
     branches: cleanup.removed,
     settings: changed,
-    unavailable: security.unavailable,
+    unavailable: [...result.unavailable, ...security.unavailable],
     unmerged: cleanup.unmerged,
     violations: options.requireMetadata ? metadataViolations(current, options.minTopics) : []
   };
@@ -6290,6 +6365,17 @@ async function reportedChecks(api, repo, defaultBranch, required) {
   const names2 = await Promise.all(shas.map((sha) => api.checkRuns(repo, sha)));
   return new Set(names2.flat());
 }
+function statusOf(error) {
+  return typeof error === "object" && error !== null && "status" in error ? error.status : void 0;
+}
+async function sync(api, repo, existing, body, apply2) {
+  const found = existing.find((rule) => rule.name === body.name);
+  if (found && matches(await api.ruleset(repo, found.id), body)) {
+    return "unchanged";
+  }
+  if (apply2) await api.write(repo, body, found?.id);
+  return found ? "update" : "create";
+}
 
 // src/summary.ts
 function format(result, apply2) {
@@ -6304,7 +6390,7 @@ function report(results2, apply2) {
     (result) => result.private ? [] : [format(result, apply2), ...details(result, apply2)]
   );
   const hidden = results2.filter((result) => result.private);
-  for (const action of ["create", "update", "skip"]) {
+  for (const action of ["create", "update", "unchanged"]) {
     const count = hidden.filter(
       (result) => result.error === void 0 && result.action === action
     ).length;
@@ -6330,6 +6416,9 @@ function checksOf(result) {
 function details(result, apply2) {
   if (result.error !== void 0) return [];
   const lines = [];
+  if (result.tags !== void 0 && result.tags !== "unchanged") {
+    lines.push(`${result.repo}: tag ruleset ${verb(result.tags, apply2)}`);
+  }
   if (result.settings.length > 0) {
     lines.push(
       `${result.repo}: ${apply2 ? "updated" : "would update"} settings [${result.settings.join(", ")}]`
@@ -6339,7 +6428,7 @@ function details(result, apply2) {
     lines.push(`${result.repo}: missing-required-check: ${name}`);
   }
   for (const feature of result.unavailable) {
-    lines.push(`${result.repo}: security feature unavailable: ${feature}`);
+    lines.push(`${result.repo}: unavailable: ${feature}`);
   }
   for (const violation of result.violations) {
     lines.push(`${result.repo}: metadata: ${violation}`);
@@ -6368,7 +6457,7 @@ function hiddenFindings(hidden, apply2) {
     ],
     [
       quiet.filter((result) => result.unavailable.length > 0),
-      "security features unavailable"
+      "features unavailable"
     ],
     [
       quiet.filter((result) => result.violations.length > 0),
@@ -6398,7 +6487,7 @@ function redact(message, result) {
 }
 function verb(action, apply2) {
   if (action === "error") return "failed";
-  if (action === "skip") return "ruleset left untouched";
+  if (action === "unchanged") return "ruleset unchanged";
   if (!apply2) return `would ${action}`;
   return action === "create" ? "created" : "updated";
 }
@@ -6424,6 +6513,7 @@ var { positionals, values } = parseArgs({
     "no-pull-request": { type: "boolean" },
     "no-security-features": { type: "boolean" },
     "owner": { type: "string" },
+    "release-app": { type: "string" },
     "required-checks": { type: "string" },
     "ruleset-name": { type: "string" },
     "skip-repos": { type: "string" },
@@ -6442,7 +6532,7 @@ if (!owner) {
 }
 if (positionals.length === 0 && values.all !== true) {
   console.error(
-    "usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] --owner <account> (--all | <repo...>)"
+    "usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] [--release-app <slug>] --owner <account> (--all | <repo...>)"
   );
   process.exit(1);
 }
@@ -6462,6 +6552,7 @@ var results = await run(
     mergeMethods: values["merge-methods"] ?? "",
     minTopics: values["min-topics"] ?? "",
     name: values["ruleset-name"] ?? "",
+    releaseApp: values["release-app"] ?? "",
     repos: positionals.join(" "),
     requiredChecks: values["required-checks"] ?? "check",
     requireMetadata: values["no-metadata"] !== true,
@@ -6473,7 +6564,9 @@ var results = await run(
 );
 for (const line of report(results, apply)) console.log(line);
 if (results.some((result) => result.error !== void 0)) process.exitCode = 1;
-if (values["no-fail-on-metadata"] !== true && results.some((result) => result.violations.length > 0)) {
+if (values["no-fail-on-metadata"] !== true && results.some(
+  (result) => result.violations.length > 0 || result.missing.length > 0
+)) {
   process.exitCode = 1;
 }
 /*! Bundled license information:

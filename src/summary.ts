@@ -15,7 +15,7 @@ export function report(results: Result[], apply: boolean): string[] {
     )
     const hidden = results.filter(result => result.private)
 
-    for (const action of ['create', 'update', 'skip'] as const) {
+    for (const action of ['create', 'update', 'unchanged'] as const) {
         const count = hidden.filter(
             result => result.error === undefined && result.action === action
         ).length
@@ -56,6 +56,9 @@ function details(result: Result, apply: boolean): string[] {
     if (result.error !== undefined) return []
     const lines: string[] = []
 
+    if (result.tags !== undefined && result.tags !== 'unchanged') {
+        lines.push(`${result.repo}: tag ruleset ${verb(result.tags, apply)}`)
+    }
     if (result.settings.length > 0) {
         lines.push(
             `${result.repo}: ${apply ? 'updated' : 'would update'} settings [${result.settings.join(', ')}]`
@@ -65,7 +68,7 @@ function details(result: Result, apply: boolean): string[] {
         lines.push(`${result.repo}: missing-required-check: ${name}`)
     }
     for (const feature of result.unavailable) {
-        lines.push(`${result.repo}: security feature unavailable: ${feature}`)
+        lines.push(`${result.repo}: unavailable: ${feature}`)
     }
     for (const violation of result.violations) {
         lines.push(`${result.repo}: metadata: ${violation}`)
@@ -100,7 +103,7 @@ function hiddenFindings(hidden: Result[], apply: boolean): string[] {
         ],
         [
             quiet.filter(result => result.unavailable.length > 0),
-            'security features unavailable',
+            'features unavailable',
         ],
         [
             quiet.filter(result => result.violations.length > 0),
@@ -139,7 +142,7 @@ function redact(message: string, result: Result): string {
 
 function verb(action: Result['action'], apply: boolean): string {
     if (action === 'error') return 'failed'
-    if (action === 'skip') return 'ruleset left untouched'
+    if (action === 'unchanged') return 'ruleset unchanged'
     if (!apply) return `would ${action}`
 
     return action === 'create' ? 'created' : 'updated'

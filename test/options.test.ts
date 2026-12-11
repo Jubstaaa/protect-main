@@ -17,6 +17,7 @@ const raw = (overrides: Partial<RawOptions> = {}): RawOptions => ({
     mergeMethods: '',
     minTopics: '',
     name: '',
+    releaseApp: '',
     repos: '',
     requiredChecks: 'check',
     requireMetadata: true,

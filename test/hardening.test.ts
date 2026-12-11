@@ -20,6 +20,7 @@ const options: Options = {
     mergeMethods: ['squash'],
     minTopics: 3,
     name: 'protect-main',
+    releaseApp: '',
     repos: [],
     requiredChecks: [],
     requireMetadata: true,

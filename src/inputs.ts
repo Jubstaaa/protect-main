@@ -35,6 +35,7 @@ export function readInputs(): Inputs {
             mergeMethods: core.getInput('merge-methods'),
             minTopics: core.getInput('min-topics'),
             name: core.getInput('ruleset-name'),
+            releaseApp: core.getInput('release-app'),
             repos: core.getInput('repos'),
             requiredChecks: core.getInput('required-checks'),
             requireMetadata: core.getBooleanInput('require-metadata'),

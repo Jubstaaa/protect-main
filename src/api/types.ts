@@ -9,6 +9,7 @@ import type { RepoSettings, SettingsPatch } from '../settings.js'
 export interface Api {
     actions: (repo: string) => Promise<ActionsState>
     ahead: (repo: string, base: string, head: string) => Promise<number>
+    appId: (slug: string) => Promise<number>
     branches: (repo: string) => Promise<Branch[]>
     branchHeads: (repo: string, branch: string) => Promise<string[]>
     branchPulls: (repo: string, branch: string) => Promise<BranchPull[]>
@@ -20,6 +21,7 @@ export interface Api {
     ) => Promise<SecurityFeature[]>
     latestPullHeads: (repo: string) => Promise<string[]>
     ownRepos: () => Promise<RepoRef[]>
+    ruleset: (repo: string, id: number) => Promise<RulesetBody>
     rulesets: (repo: string) => Promise<Ruleset[]>
     settings: (repo: string) => Promise<RepoSettings>
     updateActions: (

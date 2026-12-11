@@ -4,11 +4,18 @@ export interface Ruleset {
 }
 
 export interface RulesetBody {
+    bypass_actors?: BypassActor[]
     conditions: { ref_name: { exclude: string[]; include: string[] } }
     enforcement: string
     name: string
     rules: unknown[]
     target: string
+}
+
+interface BypassActor {
+    actor_id: number
+    actor_type: 'Integration'
+    bypass_mode: 'always'
 }
 
 export function buildRuleset({
@@ -51,12 +58,63 @@ export function buildRuleset({
     }
 
     return {
+        bypass_actors: [],
         conditions: { ref_name: { exclude: [], include: ['~DEFAULT_BRANCH'] } },
         enforcement: 'active',
         name,
         rules,
         target: 'branch',
     }
+}
+
+/**
+ * Tags cannot be deleted or moved, except by the release App, which moves the
+ * major tag (v1) onto each release.
+ */
+export function buildTagRuleset({
+    appId,
+    name,
+}: {
+    appId: number
+    name: string
+}): RulesetBody {
+    return {
+        bypass_actors: [
+            {
+                actor_id: appId,
+                actor_type: 'Integration',
+                bypass_mode: 'always',
+            },
+        ],
+        conditions: { ref_name: { exclude: [], include: ['~ALL'] } },
+        enforcement: 'active',
+        name,
+        rules: [{ type: 'deletion' }, { type: 'update' }],
+        target: 'tag',
+    }
+}
+
+/**
+ * Whether the ruleset GitHub holds already has every value of the wanted body.
+ * GitHub adds defaults (ids, extra rule parameters), so this is a subset match;
+ * a rule or bypass actor GitHub has and the body lacks is drift.
+ */
+export function matches(current: unknown, wanted: unknown): boolean {
+    if (Array.isArray(wanted)) {
+        return (
+            Array.isArray(current) &&
+            current.length === wanted.length &&
+            wanted.every(item => current.some(have => matches(have, item)))
+        )
+    }
+    if (typeof wanted === 'object' && wanted !== null) {
+        if (typeof current !== 'object' || current === null) return false
+        const have = current as Record<string, unknown>
+        return Object.entries(wanted).every(([key, value]) =>
+            matches(have[key], value)
+        )
+    }
+    return current === wanted
 }
 
 export function missingChecks(

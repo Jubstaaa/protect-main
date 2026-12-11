@@ -37,25 +37,33 @@ describe('format', () => {
         )
     })
 
-    test('a repository left untouched says so and names the missing check', () => {
-        const skipped = result({ action: 'skip', missing: ['check'] })
-        expect(format(skipped, true)).toBe(
-            'app: ruleset left untouched [check]'
-        )
-        expect(report([skipped], true)).toEqual([
-            'app: ruleset left untouched [check]',
+    test('an unchanged ruleset says so and a missing check is named', () => {
+        const unchanged = result({ action: 'unchanged', missing: ['check'] })
+        expect(format(unchanged, true)).toBe('app: ruleset unchanged [check]')
+        expect(report([unchanged], true)).toEqual([
+            'app: ruleset unchanged [check]',
             'app: missing-required-check: check',
         ])
     })
 
-    test('private repositories left untouched are only counted', () => {
-        const skipped = result({
-            action: 'skip',
+    test('a tag ruleset change is reported on its own line', () => {
+        expect(report([result({ tags: 'create' })], false)).toEqual([
+            'app: would update [check]',
+            'app: tag ruleset would create',
+        ])
+        expect(report([result({ tags: 'unchanged' })], true)).toEqual([
+            'app: updated [check]',
+        ])
+    })
+
+    test('private repositories with an unchanged ruleset are only counted', () => {
+        const unchanged = result({
+            action: 'unchanged',
             missing: ['check'],
             private: true,
         })
-        expect(report([skipped], true)).toEqual([
-            '1 private repository: ruleset left untouched',
+        expect(report([unchanged], true)).toEqual([
+            '1 private repository: ruleset unchanged',
             '1 private repository: missing-required-check violations',
         ])
     })
@@ -235,9 +243,7 @@ describe('unavailable security features', () => {
             [result({ unavailable: ['secret_scanning'] })],
             true
         )
-        expect(lines).toContain(
-            'app: security feature unavailable: secret_scanning'
-        )
+        expect(lines).toContain('app: unavailable: secret_scanning')
     })
 
     test('private repositories are only counted', () => {
@@ -245,9 +251,7 @@ describe('unavailable security features', () => {
             [result({ private: true, unavailable: ['secret_scanning'] })],
             true
         )
-        expect(lines).toContain(
-            '1 private repository: security features unavailable'
-        )
+        expect(lines).toContain('1 private repository: features unavailable')
         expect(lines.join('\n')).not.toContain('app')
     })
 })

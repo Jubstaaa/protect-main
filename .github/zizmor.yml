@@ -1,4 +1,0 @@
-rules:
-    github-app:
-        ignore:
-            - protect.yml:28

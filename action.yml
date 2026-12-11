@@ -26,8 +26,12 @@ inputs:
         description: Name of the ruleset to create and keep updated.
         required: false
         default: protect-main
+    release-app:
+        description: Slug of the GitHub App that publishes releases. When set, a ruleset named <ruleset-name>-tags stops every tag from being deleted or moved, with that App as the only bypass actor, so it can still move the major tag (v1) onto each release. Empty writes no tag ruleset.
+        required: false
+        default: ''
     required-checks:
-        description: Status checks every pull request must pass, comma separated, matched by exact name. Empty requires none. A repository where one of them has not been reported on the default branch or on its latest open or merged pull request is left untouched and reported as missing-required-check.
+        description: Status checks every pull request must pass, comma separated, matched by exact name. Empty requires none. A repository where one of them has not been reported on the default branch or on its latest open or merged pull request gets the ruleset without the required-check rule and is reported as missing-required-check.
         required: false
         default: check
     strict-checks:

@@ -18,6 +18,7 @@ const options: Options = {
     mergeMethods: ['squash'],
     minTopics: 3,
     name: 'protect-main',
+    releaseApp: '',
     repos: [],
     requiredChecks: [],
     requireMetadata: true,
@@ -100,7 +101,7 @@ describe('protect', () => {
         expect(written).toHaveLength(1)
     })
 
-    test('a required check nobody reported leaves the ruleset untouched', async () => {
+    test('a required check nobody reported still gets the other rules', async () => {
         const { api, written } = fakeApi({
             branchHeads: { 'app@main': 'm1' },
             checks: { 'app@m1': ['build'] },
@@ -108,8 +109,11 @@ describe('protect', () => {
             rulesets: { app: [{ id: 7, name: 'protect-main' }] },
         })
         const result = await protect(api, 'app', false, required, 'main')
-        expect(result).toMatchObject({ action: 'skip', missing: ['check'] })
-        expect(written).toHaveLength(0)
+        expect(result).toMatchObject({ action: 'update', missing: ['check'] })
+        const body = JSON.stringify(written[0]?.body)
+        expect(body).toContain('"type":"deletion"')
+        expect(body).toContain('"type":"pull_request"')
+        expect(body).not.toContain('required_status_checks')
     })
 
     test('every required name must exist, not just one', async () => {
@@ -125,7 +129,83 @@ describe('protect', () => {
             'main'
         )
         expect(result.missing).toEqual(['image'])
+        expect(JSON.stringify(written[0]?.body)).not.toContain(
+            'required_status_checks'
+        )
+    })
+
+    test('a ruleset GitHub already holds as wanted is not rewritten', async () => {
+        const { api, written } = fakeApi({
+            rulesetBodies: {
+                'app@7': {
+                    bypass_actors: [],
+                    conditions: {
+                        ref_name: { exclude: [], include: ['~DEFAULT_BRANCH'] },
+                    },
+                    enforcement: 'active',
+                    name: 'protect-main',
+                    rules: [
+                        { type: 'deletion' },
+                        { type: 'non_fast_forward' },
+                        {
+                            parameters: {
+                                allowed_merge_methods: ['squash'],
+                                dismiss_stale_reviews_on_push: false,
+                                require_code_owner_review: false,
+                                require_last_push_approval: false,
+                                required_approving_review_count: 0,
+                                required_review_thread_resolution: false,
+                            },
+                            type: 'pull_request',
+                        },
+                    ],
+                    target: 'branch',
+                },
+            },
+            rulesets: { app: [{ id: 7, name: 'protect-main' }] },
+        })
+        const result = await protect(api, 'app', false, options, 'main')
+        expect(result.action).toBe('unchanged')
         expect(written).toHaveLength(0)
+    })
+
+    test('an extra bypass actor on the ruleset counts as drift', async () => {
+        const { api, written } = fakeApi({
+            rulesetBodies: {
+                'app@7': {
+                    bypass_actors: [
+                        {
+                            actor_id: 1,
+                            actor_type: 'Integration',
+                            bypass_mode: 'always',
+                        },
+                    ],
+                },
+            },
+            rulesets: { app: [{ id: 7, name: 'protect-main' }] },
+        })
+        const result = await protect(api, 'app', false, options, 'main')
+        expect(result.action).toBe('update')
+        expect(written[0]?.id).toBe(7)
+    })
+
+    test('a release App gets a tag ruleset it alone can bypass', async () => {
+        const { api, written } = fakeApi({})
+        const result = await protect(api, 'app', false, options, 'main', 42)
+        expect(result.tags).toBe('create')
+        const tags = written.find(w => w.body.target === 'tag')?.body
+        expect(tags).toMatchObject({
+            bypass_actors: [
+                {
+                    actor_id: 42,
+                    actor_type: 'Integration',
+                    bypass_mode: 'always',
+                },
+            ],
+            conditions: { ref_name: { include: ['~ALL'] } },
+            name: 'protect-main-tags',
+            rules: [{ type: 'deletion' }, { type: 'update' }],
+        })
     })
 
     test('no required checks skips the verification and writes a ruleset without them', async () => {
@@ -155,6 +235,28 @@ describe('protect', () => {
     })
 })
 
+describe('tag ruleset', () => {
+    test('a release App not installed on the repository is reported, not a failure', async () => {
+        const { api, written } = fakeApi({})
+        const write = api.write
+        api.write = (repo, body, id) =>
+            body.target === 'tag'
+                ? Promise.reject(
+                      Object.assign(new Error('Validation Failed'), {
+                          status: 422,
+                      })
+                  )
+                : write(repo, body, id)
+        const result = await protect(api, 'app', false, options, 'main', 42)
+        expect(result).toMatchObject({
+            action: 'create',
+            unavailable: ['tag ruleset'],
+        })
+        expect(result.tags).toBeUndefined()
+        expect(written).toHaveLength(1)
+    })
+})
+
 describe('run', () => {
     test('walks every repository the account owns when none are named', async () => {
         const { api } = fakeApi({ repos: ['one', 'two'] })
@@ -168,16 +270,32 @@ describe('run', () => {
         expect(results.map(result => result.repo)).toEqual(['one', 'three'])
     })
 
-    test('a repository left untouched still gets its settings checked', async () => {
-        const { api, updated, written } = fakeApi({
+    test('a repository missing a check still gets its settings checked', async () => {
+        const { api, updated } = fakeApi({
             repos: ['app'],
             settings: { app: { delete_branch_on_merge: false } },
         })
         const [result] = await run(api, required)
-        expect(result?.action).toBe('skip')
+        expect(result?.missing).toEqual(['check'])
         expect(result?.settings).toEqual(['delete_branch_on_merge'])
         expect(updated).toHaveLength(1)
-        expect(written).toHaveLength(0)
+    })
+
+    test('release-app resolves the App once and protects tags everywhere', async () => {
+        const { api, written } = fakeApi({ repos: ['one', 'two'] })
+        const appId = api.appId
+        let lookups = 0
+        api.appId = slug => {
+            lookups += 1
+            return appId(slug)
+        }
+        const results = await run(api, {
+            ...options,
+            releaseApp: 'release-app',
+        })
+        expect(lookups).toBe(1)
+        expect(results.map(result => result.tags)).toEqual(['create', 'create'])
+        expect(written.filter(w => w.body.target === 'tag')).toHaveLength(2)
     })
 
     test('one repository failing does not stop the rest', async () => {
