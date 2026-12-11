@@ -25811,12 +25811,17 @@ function buildRuleset({
   ];
   if (requirePullRequest) {
     rules.push({
+      // Every parameter GitHub stores is listed, with its default where
+      // the standard has no opinion, so matches() can compare exactly.
       parameters: {
+        allowed_merge_methods: ["merge", "squash", "rebase"],
         dismiss_stale_reviews_on_push: false,
         require_code_owner_review: false,
+        require_extra_approval_for_unattributed_changes: true,
         require_last_push_approval: false,
         required_approving_review_count: 0,
-        required_review_thread_resolution: false
+        required_review_thread_resolution: false,
+        required_reviewers: []
       },
       type: "pull_request"
     });
@@ -25824,6 +25829,7 @@ function buildRuleset({
   if (checks.length > 0) {
     rules.push({
       parameters: {
+        do_not_enforce_on_create: false,
         required_status_checks: checks.map((context) => ({ context })),
         strict_required_status_checks_policy: strictChecks
       },
@@ -25858,15 +25864,20 @@ function buildTagRuleset({
     target: "tag"
   };
 }
-function matches(current, wanted) {
+function matches(current, wanted, exact = false) {
   if (Array.isArray(wanted)) {
-    return Array.isArray(current) && current.length === wanted.length && wanted.every((item) => current.some((have) => matches(have, item)));
+    return Array.isArray(current) && current.length === wanted.length && wanted.every(
+      (item) => current.some((have) => matches(have, item, exact))
+    );
   }
   if (typeof wanted === "object" && wanted !== null) {
     if (typeof current !== "object" || current === null) return false;
     const have = current;
+    if (exact && Object.keys(have).length !== Object.keys(wanted).length) {
+      return false;
+    }
     return Object.entries(wanted).every(
-      ([key, value]) => matches(have[key], value)
+      ([key, value]) => matches(have[key], value, exact || key === "parameters")
     );
   }
   return current === wanted;

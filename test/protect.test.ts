@@ -149,12 +149,18 @@ describe('protect', () => {
                         { type: 'non_fast_forward' },
                         {
                             parameters: {
-                                allowed_merge_methods: ['squash'],
+                                allowed_merge_methods: [
+                                    'merge',
+                                    'squash',
+                                    'rebase',
+                                ],
                                 dismiss_stale_reviews_on_push: false,
                                 require_code_owner_review: false,
+                                require_extra_approval_for_unattributed_changes: true,
                                 require_last_push_approval: false,
                                 required_approving_review_count: 0,
                                 required_review_thread_resolution: false,
+                                required_reviewers: [],
                             },
                             type: 'pull_request',
                         },
@@ -167,6 +173,45 @@ describe('protect', () => {
         const result = await protect(api, 'app', false, options, 'main')
         expect(result.action).toBe('unchanged')
         expect(written).toHaveLength(0)
+    })
+
+    test('an extra rule parameter that weakens the rule counts as drift', async () => {
+        const { api, written } = fakeApi({
+            branchHeads: { 'app@main': 'm1' },
+            checks: { 'app@m1': ['check'] },
+            rulesetBodies: {
+                'app@7': {
+                    bypass_actors: [],
+                    conditions: {
+                        ref_name: { exclude: [], include: ['~DEFAULT_BRANCH'] },
+                    },
+                    enforcement: 'active',
+                    rules: [
+                        { type: 'deletion' },
+                        { type: 'non_fast_forward' },
+                        {
+                            parameters: {
+                                do_not_enforce_on_create: true,
+                                required_status_checks: [{ context: 'check' }],
+                                strict_required_status_checks_policy: false,
+                            },
+                            type: 'required_status_checks',
+                        },
+                    ],
+                    target: 'branch',
+                },
+            },
+            rulesets: { app: [{ id: 7, name: 'protect-main' }] },
+        })
+        const result = await protect(
+            api,
+            'app',
+            false,
+            { ...required, requirePullRequest: false },
+            'main'
+        )
+        expect(result.action).toBe('update')
+        expect(written[0]?.id).toBe(7)
     })
 
     test('an extra bypass actor on the ruleset counts as drift', async () => {
