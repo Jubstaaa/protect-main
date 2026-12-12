@@ -25811,8 +25811,6 @@ function buildRuleset({
   ];
   if (requirePullRequest) {
     rules.push({
-      // Every parameter GitHub stores is listed, with its default where
-      // the standard has no opinion, so matches() can compare exactly.
       parameters: {
         allowed_merge_methods: ["merge", "squash", "rebase"],
         dismiss_stale_reviews_on_push: false,
