@@ -69,12 +69,11 @@ Every input and its default is described in [`action.yml`](action.yml). The `met
 
 Install the App on the repositories to cover, or on all of them so new ones are included, with these repository permissions:
 
-| Permission                             | Why                                                                         |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| Administration: Read and write         | the ruleset, settings, Dependabot alerts and Actions permissions            |
-| Pull requests: Read                    | the latest pull request heads; without it every private repository is a 403 |
-| Actions: Read                          | the jobs that verify the required checks                                    |
-| Secret scanning alerts: Read and write | secret scanning and push protection                                         |
+| Permission                     | Why                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| Administration: Read and write | the ruleset, settings, security features and Actions permissions            |
+| Pull requests: Read            | the latest pull request heads; without it every private repository is a 403 |
+| Actions: Read                  | the jobs that verify the required checks                                    |
 
 `GITHUB_TOKEN` cannot do this: it has no administration scope and reaches only its own repository.
 
