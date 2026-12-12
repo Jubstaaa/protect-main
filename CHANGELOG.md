@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/Jubstaaa/protect-main/compare/v1.4.0...v1.5.0) (2026-12-12)
+
+
+### Features
+
+* block tag creation for non-release actors and remove replaced rulesets ([#81](https://github.com/Jubstaaa/protect-main/issues/81)) ([5bcc3c5](https://github.com/Jubstaaa/protect-main/commit/5bcc3c56d665e720b5db89ea1dbe6b7b27945018))
+
+
+### Bug Fixes
+
+* request only the permissions the ruleset App grants ([#79](https://github.com/Jubstaaa/protect-main/issues/79)) ([49fea08](https://github.com/Jubstaaa/protect-main/commit/49fea08ac59e6c613b84f7f6406229daee8bf4de))
+
 ## [1.4.0](https://github.com/Jubstaaa/protect-main/compare/v1.3.2...v1.4.0) (2026-12-11)
 
 
