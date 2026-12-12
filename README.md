@@ -28,6 +28,22 @@ One run walks every repository the token reaches (archived and forks excluded), 
 - A GitHub App token lasts an hour; a fine-grained personal token cannot gain an expiry once created.
 - Metadata is never written, only reported: the wording of a description is a human decision.
 
+## Getting started
+
+Requires Docker only.
+
+```sh
+docker compose up --watch
+```
+
+This installs the dependencies inside the container and runs the tests in watch mode; saving a file reruns them. The first run also installs the lefthook hooks, which run ESLint and Prettier on the staged files before each commit and `verify`, `audit` and alint before each push, in the container; if the hooks are missing, write them with `docker compose run --rm dev bunx lefthook install`. Run the full checks by hand with:
+
+```sh
+docker compose run --rm dev bun run verify
+```
+
+`dist/` is committed because the action runs it directly; CI and `verify` fail when it is stale, so commit the output of `docker compose run --rm dev bun run build`.
+
 ## Usage
 
 ```yaml
@@ -86,22 +102,6 @@ GITHUB_TOKEN=<token> npx github:Jubstaaa/protect-main --owner <account> --apply 
 ```
 
 It is a dry run unless `--apply` is given. The flags match the action's inputs, and `--no-<input>` turns a boolean input off.
-
-## Development
-
-Requires Docker only.
-
-```sh
-docker compose up --watch
-```
-
-This installs the dependencies inside the container and runs the tests in watch mode; saving a file reruns them. The first run also installs the lefthook hooks, which run ESLint and Prettier on the staged files before each commit and `typecheck` before each push, in the container; if the hooks are missing, write them with `docker compose run --rm dev bunx lefthook install`. Run the full checks by hand with:
-
-```sh
-docker compose run --rm dev bun run verify
-```
-
-`dist/` is committed because the action runs it directly; CI and `verify` fail when it is stale, so commit the output of `docker compose run --rm dev bun run build`.
 
 ## Deployment
 
