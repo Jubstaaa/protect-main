@@ -18,6 +18,7 @@ const raw = (overrides: Partial<RawOptions> = {}): RawOptions => ({
     minTopics: '',
     name: '',
     releaseApp: '',
+    removeRulesets: '',
     repos: '',
     requiredChecks: 'check',
     requireMetadata: true,
@@ -111,5 +112,13 @@ describe('resolveOptions', () => {
         expect(() => resolveOptions(raw({ mergeMethods: 'ff' }))).toThrow(
             'merge-methods'
         )
+    })
+
+    it('remove-rulesets splits on commas only, so a name may hold spaces', () => {
+        expect(
+            resolveOptions(
+                raw({ removeRulesets: 'protect-release-tags, protect main ,' })
+            ).removeRulesets
+        ).toEqual(['protect-release-tags', 'protect main'])
     })
 })

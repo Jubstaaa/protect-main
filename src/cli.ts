@@ -26,6 +26,7 @@ const { positionals, values } = parseArgs({
         'no-security-features': { type: 'boolean' },
         'owner': { type: 'string' },
         'release-app': { type: 'string' },
+        'remove-rulesets': { type: 'string' },
         'required-checks': { type: 'string' },
         'ruleset-name': { type: 'string' },
         'skip-repos': { type: 'string' },
@@ -47,7 +48,7 @@ if (!owner) {
 
 if (positionals.length === 0 && values.all !== true) {
     console.error(
-        'usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] [--release-app <slug>] --owner <account> (--all | <repo...>)'
+        'usage: protect-main [--apply] [--required-checks <names>] [--strict-checks] [--skip-repos <names>] [--no-pull-request] [--delete-merged-branches] [--no-metadata] [--release-app <slug>] [--remove-rulesets <names>] --owner <account> (--all | <repo...>)'
     )
     process.exit(1)
 }
@@ -69,6 +70,7 @@ const results = await run(
         minTopics: values['min-topics'] ?? '',
         name: values['ruleset-name'] ?? '',
         releaseApp: values['release-app'] ?? '',
+        removeRulesets: values['remove-rulesets'] ?? '',
         repos: positionals.join(' '),
         requiredChecks: values['required-checks'] ?? 'check',
         requireMetadata: values['no-metadata'] !== true,

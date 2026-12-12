@@ -1,6 +1,7 @@
 export interface Ruleset {
     id: number
     name: string
+    target?: string
 }
 
 export interface RulesetBody {
@@ -89,7 +90,7 @@ export function buildTagRuleset({
         conditions: { ref_name: { exclude: [], include: ['~ALL'] } },
         enforcement: 'active',
         name,
-        rules: [{ type: 'deletion' }, { type: 'update' }],
+        rules: [{ type: 'creation' }, { type: 'deletion' }, { type: 'update' }],
         target: 'tag',
     }
 }

@@ -78,6 +78,11 @@ function details(result: Result, apply: boolean): string[] {
             `${result.repo}: ${apply ? 'deleted' : 'would delete'} branch: ${branch}`
         )
     }
+    for (const name of result.removed) {
+        lines.push(
+            `${result.repo}: ${apply ? 'removed' : 'would remove'} ruleset: ${name}`
+        )
+    }
     for (const branch of result.unmerged) {
         lines.push(`${result.repo}: unmerged branch: ${branch}`)
     }
@@ -118,6 +123,10 @@ function hiddenFindings(hidden: Result[], apply: boolean): string[] {
             apply
                 ? 'merged branches deleted'
                 : 'merged branches would be deleted',
+        ],
+        [
+            quiet.filter(result => result.removed.length > 0),
+            apply ? 'rulesets removed' : 'rulesets would be removed',
         ],
         [
             quiet.filter(result => result.unmerged.length > 0),

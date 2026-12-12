@@ -15,6 +15,7 @@ export interface Api {
     branchPulls: (repo: string, branch: string) => Promise<BranchPull[]>
     checkRuns: (repo: string, sha: string) => Promise<string[]>
     deleteBranch: (repo: string, branch: string) => Promise<void>
+    deleteRuleset: (repo: string, id: number) => Promise<void>
     enableSecurity: (
         repo: string,
         features: SecurityFeature[]

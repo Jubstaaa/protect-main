@@ -79,6 +79,7 @@ export function fakeApi(state: FakeState): {
     api: Api
     deleted: string[]
     hardened: Hardened[]
+    removed: string[]
     secured: Secured[]
     updated: Updated[]
     written: Written[]
@@ -86,6 +87,7 @@ export function fakeApi(state: FakeState): {
     const written: Written[] = []
     const updated: Updated[] = []
     const deleted: string[] = []
+    const removed: string[] = []
     const hardened: Hardened[] = []
     const secured: Secured[] = []
     const api: Api = {
@@ -109,6 +111,11 @@ export function fakeApi(state: FakeState): {
             Promise.resolve(state.checks?.[`${repo}@${ref}`] ?? []),
         deleteBranch: (repo, branch) => {
             deleted.push(`${repo}@${branch}`)
+
+            return Promise.resolve()
+        },
+        deleteRuleset: (repo, id) => {
+            removed.push(`${repo}@${String(id)}`)
 
             return Promise.resolve()
         },
@@ -172,5 +179,5 @@ export function fakeApi(state: FakeState): {
         },
     }
 
-    return { api, deleted, hardened, secured, updated, written }
+    return { api, deleted, hardened, removed, secured, updated, written }
 }

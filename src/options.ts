@@ -16,6 +16,7 @@ export interface RawOptions {
     minTopics: string
     name: string
     releaseApp: string
+    removeRulesets: string
     repos: string
     requiredChecks: string
     requireMetadata: boolean
@@ -43,17 +44,22 @@ export function resolveOptions(raw: RawOptions): Options {
         minTopics: wholeNumber('min-topics', raw.minTopics, DEFAULT_MIN_TOPICS),
         name: raw.name || DEFAULT_NAME,
         releaseApp: raw.releaseApp.trim(),
+        removeRulesets: commaList(raw.removeRulesets),
         repos: names(raw.repos),
-        requiredChecks: raw.requiredChecks
-            .split(',')
-            .map(name => name.trim())
-            .filter(Boolean),
+        requiredChecks: commaList(raw.requiredChecks),
         requireMetadata: raw.requireMetadata,
         requirePullRequest: raw.requirePullRequest,
         securityFeatures: raw.securityFeatures,
         skipRepos: names(raw.skipRepos),
         strictChecks: raw.strictChecks,
     }
+}
+
+function commaList(raw: string): string[] {
+    return raw
+        .split(',')
+        .map(name => name.trim())
+        .filter(Boolean)
 }
 
 function names(raw: string): string[] {

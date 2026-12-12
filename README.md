@@ -59,7 +59,8 @@ Every input and its default is described in [`action.yml`](action.yml). The `met
 ### What it writes
 
 - A ruleset named `protect-main` on the default branch: no deletion, no force push, changes through a pull request with no approval required, and every check in `required-checks` passing (`strict-checks` also requires an up-to-date branch, which forces the next pull request to rebase after every merge). Until a repository has reported every required check, its ruleset holds the other rules and the repository is reported as `missing-required-check`. A ruleset that already matches is not rewritten.
-- With `release-app`, a ruleset named `protect-main-tags` on every tag: no deletion and no update, with that App as the only bypass actor so it can still move the major tag onto each release.
+- With `release-app`, a ruleset named `protect-main-tags` on every tag: no creation, deletion or update, with that App as the only bypass actor, so only it can tag a release and move the major tag onto it.
+- With `remove-rulesets`, the named rulesets it replaces are deleted, for example hand-made tag rulesets. A tag ruleset is removed only where `protect-main-tags` is in place.
 - Repository settings: delete branch on merge, only the `merge-methods` allowed (squash commits use the pull request title and body), wiki, projects and discussions off, Update branch and auto-merge on.
 - Security features: Dependabot alerts, secret scanning and push protection. A private repository without GitHub Secret Protection answers 403 or 422, which is reported as `unavailable`, not a failure. So is a tag ruleset the release App cannot bypass because it is not installed on the repository.
 - Actions permissions: SHA pinning required, read-only workflow token, workflows cannot approve pull requests; the `allowed_actions` policy is sent back unchanged.

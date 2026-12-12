@@ -39,4 +39,5 @@ jobs:
                   apply: ${{ github.event_name == 'schedule' || inputs.apply }}
                   required-checks: check,title / title
                   release-app: jubstaa-release
+                  remove-rulesets: protect-release-tags,protect main
                   delete-merged-branches: false

@@ -21080,14 +21080,18 @@ function resolveOptions(raw) {
     minTopics: wholeNumber("min-topics", raw.minTopics, DEFAULT_MIN_TOPICS),
     name: raw.name || DEFAULT_NAME,
     releaseApp: raw.releaseApp.trim(),
+    removeRulesets: commaList(raw.removeRulesets),
     repos: names(raw.repos),
-    requiredChecks: raw.requiredChecks.split(",").map((name) => name.trim()).filter(Boolean),
+    requiredChecks: commaList(raw.requiredChecks),
     requireMetadata: raw.requireMetadata,
     requirePullRequest: raw.requirePullRequest,
     securityFeatures: raw.securityFeatures,
     skipRepos: names(raw.skipRepos),
     strictChecks: raw.strictChecks
   };
+}
+function commaList(raw) {
+  return raw.split(",").map((name) => name.trim()).filter(Boolean);
 }
 function names(raw) {
   return raw.split(/[\s,]+/).filter(Boolean);
@@ -21126,6 +21130,7 @@ function readInputs() {
       minTopics: getInput("min-topics"),
       name: getInput("ruleset-name"),
       releaseApp: getInput("release-app"),
+      removeRulesets: getInput("remove-rulesets"),
       repos: getInput("repos"),
       requiredChecks: getInput("required-checks"),
       requireMetadata: getBooleanInput("require-metadata"),
@@ -25716,6 +25721,12 @@ function rulesetsApi(octokit, owner) {
       if (!data) throw new Error(`GitHub App ${slug} not found`);
       return data.id;
     },
+    deleteRuleset: async (repo, id) => {
+      await octokit.request(
+        "DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}",
+        { owner, repo, ruleset_id: id }
+      );
+    },
     ruleset: async (repo, id) => {
       const response = await octokit.request(
         "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}",
@@ -25858,7 +25869,7 @@ function buildTagRuleset({
     conditions: { ref_name: { exclude: [], include: ["~ALL"] } },
     enforcement: "active",
     name,
-    rules: [{ type: "deletion" }, { type: "update" }],
+    rules: [{ type: "creation" }, { type: "deletion" }, { type: "update" }],
     target: "tag"
   };
 }
@@ -25897,6 +25908,7 @@ async function protect(api, repo, isPrivate, options, defaultBranch, releaseAppI
     checks,
     missing,
     private: isPrivate,
+    removed: [],
     repo,
     settings: [],
     unavailable: [],
@@ -25915,7 +25927,13 @@ async function protect(api, repo, isPrivate, options, defaultBranch, releaseAppI
     }),
     options.apply
   );
-  if (releaseAppId === void 0) return { ...base, action };
+  if (releaseAppId === void 0) {
+    return {
+      ...base,
+      action,
+      removed: await retire(api, repo, existing, options, false)
+    };
+  }
   try {
     const tags = await sync(
       api,
@@ -25927,10 +25945,20 @@ async function protect(api, repo, isPrivate, options, defaultBranch, releaseAppI
       }),
       options.apply
     );
-    return { ...base, action, tags };
+    return {
+      ...base,
+      action,
+      removed: await retire(api, repo, existing, options, true),
+      tags
+    };
   } catch (error2) {
     if (statusOf(error2) !== 422) throw error2;
-    return { ...base, action, unavailable: ["tag ruleset"] };
+    return {
+      ...base,
+      action,
+      removed: await retire(api, repo, existing, options, false),
+      unavailable: ["tag ruleset"]
+    };
   }
 }
 async function run(api, options) {
@@ -25957,6 +25985,9 @@ async function run(api, options) {
         if (protectedRepo.tags && protectedRepo.tags !== "unchanged") {
           applied.push("tag ruleset");
         }
+        if (protectedRepo.removed.length > 0) {
+          applied.push("removed rulesets");
+        }
       }
       results.push(
         await enforce(api, protectedRepo, current, options, applied)
@@ -25970,6 +26001,7 @@ async function run(api, options) {
         error: error2 instanceof Error ? error2.message : String(error2),
         missing: [],
         private: isPrivate,
+        removed: [],
         repo: name,
         settings: [],
         unavailable: [],
@@ -26034,6 +26066,16 @@ async function reportedChecks(api, repo, defaultBranch, required) {
   ];
   const names2 = await Promise.all(shas.map((sha) => api.checkRuns(repo, sha)));
   return new Set(names2.flat());
+}
+async function retire(api, repo, existing, options, tagsInPlace) {
+  const managed = /* @__PURE__ */ new Set([`${options.name}-tags`, options.name]);
+  const retired = existing.filter(
+    (rule) => options.removeRulesets.includes(rule.name) && !managed.has(rule.name) && (tagsInPlace || rule.target !== "tag")
+  );
+  if (options.apply) {
+    for (const rule of retired) await api.deleteRuleset(repo, rule.id);
+  }
+  return retired.map((rule) => rule.name);
 }
 function statusOf(error2) {
   return typeof error2 === "object" && error2 !== null && "status" in error2 ? error2.status : void 0;
@@ -26116,6 +26158,11 @@ function details(result, apply) {
       `${result.repo}: ${apply ? "deleted" : "would delete"} branch: ${branch}`
     );
   }
+  for (const name of result.removed) {
+    lines.push(
+      `${result.repo}: ${apply ? "removed" : "would remove"} ruleset: ${name}`
+    );
+  }
   for (const branch of result.unmerged) {
     lines.push(`${result.repo}: unmerged branch: ${branch}`);
   }
@@ -26148,6 +26195,10 @@ function hiddenFindings(hidden, apply) {
     [
       quiet.filter((result) => result.branches.length > 0),
       apply ? "merged branches deleted" : "merged branches would be deleted"
+    ],
+    [
+      quiet.filter((result) => result.removed.length > 0),
+      apply ? "rulesets removed" : "rulesets would be removed"
     ],
     [
       quiet.filter((result) => result.unmerged.length > 0),
