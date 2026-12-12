@@ -68,8 +68,6 @@ export async function protect(
         violations: [],
     }
 
-    // A required check the repository never reported would block every merge,
-    // so until it reports one the ruleset holds the other rules only.
     const action = await sync(
         api,
         repo,
@@ -97,8 +95,6 @@ export async function protect(
         )
         return { ...base, action, tags }
     } catch (error) {
-        // GitHub answers 422 when the bypass App is not installed on the
-        // repository; the branch ruleset is already written, so report it.
         if (statusOf(error) !== 422) throw error
         return { ...base, action, unavailable: ['tag ruleset'] }
     }

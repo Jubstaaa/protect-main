@@ -47,7 +47,6 @@ export interface FakeState {
     privateRepos?: string[]
     pulls?: Record<string, BranchPull[]>
     repos?: string[]
-    /** What GET /rulesets/{id} answers, keyed by repo@id; unset means drift. */
     rulesetBodies?: Record<string, Partial<RulesetBody>>
     rulesets?: Record<string, Ruleset[]>
     settings?: Record<string, Partial<RepoSettings>>

@@ -18,8 +18,6 @@ export function reposApi(
         ownRepos: async () => {
             const repos = await installationRepos(octokit).catch(
                 async (error: unknown) => {
-                    // A personal token cannot list installation repositories;
-                    // any other failure (rate limit, 5xx) must surface.
                     if (!isNotInstallationToken(error)) throw error
                     return await octokit.paginate(
                         octokit.repos.listForAuthenticatedUser,

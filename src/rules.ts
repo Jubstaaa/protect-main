@@ -36,8 +36,6 @@ export function buildRuleset({
 
     if (requirePullRequest) {
         rules.push({
-            // Every parameter GitHub stores is listed, with its default where
-            // the standard has no opinion, so matches() can compare exactly.
             parameters: {
                 allowed_merge_methods: ['merge', 'squash', 'rebase'],
                 dismiss_stale_reviews_on_push: false,
@@ -73,10 +71,6 @@ export function buildRuleset({
     }
 }
 
-/**
- * Tags cannot be deleted or moved, except by the release App, which moves the
- * major tag (v1) onto each release.
- */
 export function buildTagRuleset({
     appId,
     name,
@@ -100,13 +94,6 @@ export function buildTagRuleset({
     }
 }
 
-/**
- * Whether the ruleset GitHub holds already has every value of the wanted body.
- * GitHub adds top-level fields (id, links, timestamps), so the body is a subset
- * match; rule parameters are compared exactly, because an extra one there can
- * weaken the rule (do_not_enforce_on_create, a bypass mode). A rule or bypass
- * actor GitHub has and the body lacks is drift.
- */
 export function matches(
     current: unknown,
     wanted: unknown,
