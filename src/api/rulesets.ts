@@ -5,7 +5,7 @@ import type { Api } from './types.js'
 export function rulesetsApi(
     octokit: Client,
     owner: string
-): Pick<Api, 'appId' | 'ruleset' | 'rulesets' | 'write'> {
+): Pick<Api, 'appId' | 'deleteRuleset' | 'ruleset' | 'rulesets' | 'write'> {
     return {
         appId: async slug => {
             const { data } = await octokit.request('GET /apps/{app_slug}', {
@@ -14,6 +14,12 @@ export function rulesetsApi(
             if (!data) throw new Error(`GitHub App ${slug} not found`)
 
             return data.id
+        },
+        deleteRuleset: async (repo, id) => {
+            await octokit.request(
+                'DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}',
+                { owner, repo, ruleset_id: id }
+            )
         },
         ruleset: async (repo, id) => {
             const response = await octokit.request(

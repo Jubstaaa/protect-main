@@ -21,6 +21,7 @@ const options: Options = {
     minTopics: 3,
     name: 'protect-main',
     releaseApp: '',
+    removeRulesets: [],
     repos: [],
     requiredChecks: [],
     requireMetadata: true,

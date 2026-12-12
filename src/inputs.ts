@@ -36,6 +36,7 @@ export function readInputs(): Inputs {
             minTopics: core.getInput('min-topics'),
             name: core.getInput('ruleset-name'),
             releaseApp: core.getInput('release-app'),
+            removeRulesets: core.getInput('remove-rulesets'),
             repos: core.getInput('repos'),
             requiredChecks: core.getInput('required-checks'),
             requireMetadata: core.getBooleanInput('require-metadata'),

@@ -14,6 +14,7 @@ function result(over: Partial<Result> = {}): Result {
         repo: 'app',
         settings: [],
         unavailable: [],
+        removed: [],
         unmerged: [],
         violations: [],
         ...over,
@@ -43,6 +44,13 @@ describe('format', () => {
         expect(report([unchanged], true)).toEqual([
             'app: ruleset unchanged [check]',
             'app: missing-required-check: check',
+        ])
+    })
+
+    test('a removed ruleset is reported on its own line', () => {
+        expect(report([result({ removed: ['old'] })], true)).toEqual([
+            'app: updated [check]',
+            'app: removed ruleset: old',
         ])
     })
 

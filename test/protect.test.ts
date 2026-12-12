@@ -19,6 +19,7 @@ const options: Options = {
     minTopics: 3,
     name: 'protect-main',
     releaseApp: '',
+    removeRulesets: [],
     repos: [],
     requiredChecks: [],
     requireMetadata: true,
@@ -43,6 +44,7 @@ describe('protect', () => {
             checks: ['check'],
             missing: [],
             private: false,
+            removed: [],
             repo: 'app',
             settings: [],
             unavailable: [],
@@ -249,7 +251,11 @@ describe('protect', () => {
             ],
             conditions: { ref_name: { include: ['~ALL'] } },
             name: 'protect-main-tags',
-            rules: [{ type: 'deletion' }, { type: 'update' }],
+            rules: [
+                { type: 'creation' },
+                { type: 'deletion' },
+                { type: 'update' },
+            ],
         })
     })
 
@@ -299,6 +305,68 @@ describe('tag ruleset', () => {
         })
         expect(result.tags).toBeUndefined()
         expect(written).toHaveLength(1)
+    })
+})
+
+describe('remove-rulesets', () => {
+    const existing = {
+        app: [
+            { id: 1, name: 'protect-main', target: 'branch' },
+            { id: 2, name: 'protect-release-tags', target: 'tag' },
+            { id: 3, name: 'protect main', target: 'branch' },
+        ],
+    }
+    const retiring: Options = {
+        ...options,
+        removeRulesets: [
+            'protect-release-tags',
+            'protect main',
+            'protect-main',
+        ],
+    }
+
+    test('removes the named rulesets once the tag ruleset is in place, never a managed one', async () => {
+        const { api, removed } = fakeApi({ rulesets: existing })
+        const result = await protect(api, 'app', false, retiring, 'main', 42)
+        expect(result.removed).toEqual(['protect-release-tags', 'protect main'])
+        expect(removed).toEqual(['app@2', 'app@3'])
+    })
+
+    test('keeps a tag ruleset when no managed tag ruleset replaces it', async () => {
+        const { api, removed } = fakeApi({ rulesets: existing })
+        const result = await protect(api, 'app', false, retiring, 'main')
+        expect(result.removed).toEqual(['protect main'])
+        expect(removed).toEqual(['app@3'])
+    })
+
+    test('keeps a tag ruleset when the tag ruleset is unavailable', async () => {
+        const { api, removed } = fakeApi({ rulesets: existing })
+        const write = api.write
+        api.write = (repo, body, id) =>
+            body.target === 'tag'
+                ? Promise.reject(
+                      Object.assign(new Error('Validation Failed'), {
+                          status: 422,
+                      })
+                  )
+                : write(repo, body, id)
+        const result = await protect(api, 'app', false, retiring, 'main', 42)
+        expect(result.removed).toEqual(['protect main'])
+        expect(removed).toEqual(['app@3'])
+    })
+
+    test('a dry run reports without deleting', async () => {
+        const { api, removed } = fakeApi({ rulesets: existing })
+        const result = await protect(
+            api,
+            'app',
+            false,
+            { ...retiring, apply: false },
+            'main',
+            42
+        )
+        expect(result.removed).toEqual(['protect-release-tags', 'protect main'])
+        expect(removed).toEqual([])
     })
 })
 

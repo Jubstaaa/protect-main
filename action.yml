@@ -27,7 +27,11 @@ inputs:
         required: false
         default: protect-main
     release-app:
-        description: Slug of the GitHub App that publishes releases. When set, a ruleset named <ruleset-name>-tags stops every tag from being deleted or moved, with that App as the only bypass actor, so it can still move the major tag (v1) onto each release. Empty writes no tag ruleset.
+        description: Slug of the GitHub App that publishes releases. When set, a ruleset named <ruleset-name>-tags stops every tag from being created, deleted or moved, with that App as the only bypass actor, so only it can tag a release and move the major tag (v1) onto it. Empty writes no tag ruleset.
+        required: false
+        default: ''
+    remove-rulesets:
+        description: Names of rulesets this action replaces, comma separated, deleted when apply is true. The managed rulesets are never removed, and a tag ruleset is removed only where the <ruleset-name>-tags ruleset is in place.
         required: false
         default: ''
     required-checks:

@@ -17,6 +17,7 @@ export interface Options extends Standard {
     deleteMergedBranches: boolean
     name: string
     releaseApp: string
+    removeRulesets: string[]
     repos: string[]
     requiredChecks: string[]
     requirePullRequest: boolean
@@ -32,6 +33,7 @@ export interface Result {
     error?: string
     missing: string[]
     private: boolean
+    removed: string[]
     repo: string
     settings: string[]
     tags?: Sync
@@ -61,6 +63,7 @@ export async function protect(
         checks,
         missing,
         private: isPrivate,
+        removed: [],
         repo,
         settings: [],
         unavailable: [],
@@ -80,7 +83,13 @@ export async function protect(
         }),
         options.apply
     )
-    if (releaseAppId === undefined) return { ...base, action }
+    if (releaseAppId === undefined) {
+        return {
+            ...base,
+            action,
+            removed: await retire(api, repo, existing, options, false),
+        }
+    }
 
     try {
         const tags = await sync(
@@ -93,10 +102,20 @@ export async function protect(
             }),
             options.apply
         )
-        return { ...base, action, tags }
+        return {
+            ...base,
+            action,
+            removed: await retire(api, repo, existing, options, true),
+            tags,
+        }
     } catch (error) {
         if (statusOf(error) !== 422) throw error
-        return { ...base, action, unavailable: ['tag ruleset'] }
+        return {
+            ...base,
+            action,
+            removed: await retire(api, repo, existing, options, false),
+            unavailable: ['tag ruleset'],
+        }
     }
 }
 
@@ -130,6 +149,9 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
                 if (protectedRepo.tags && protectedRepo.tags !== 'unchanged') {
                     applied.push('tag ruleset')
                 }
+                if (protectedRepo.removed.length > 0) {
+                    applied.push('removed rulesets')
+                }
             }
             results.push(
                 await enforce(api, protectedRepo, current, options, applied)
@@ -143,6 +165,7 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
                 error: error instanceof Error ? error.message : String(error),
                 missing: [],
                 private: isPrivate,
+                removed: [],
                 repo: name,
                 settings: [],
                 unavailable: [],
@@ -246,6 +269,27 @@ async function reportedChecks(
     const names = await Promise.all(shas.map(sha => api.checkRuns(repo, sha)))
 
     return new Set(names.flat())
+}
+
+async function retire(
+    api: Api,
+    repo: string,
+    existing: Ruleset[],
+    options: Options,
+    tagsInPlace: boolean
+): Promise<string[]> {
+    const managed = new Set([`${options.name}-tags`, options.name])
+    const retired = existing.filter(
+        rule =>
+            options.removeRulesets.includes(rule.name) &&
+            !managed.has(rule.name) &&
+            (tagsInPlace || rule.target !== 'tag')
+    )
+    if (options.apply) {
+        for (const rule of retired) await api.deleteRuleset(repo, rule.id)
+    }
+
+    return retired.map(rule => rule.name)
 }
 
 function statusOf(error: unknown): unknown {
