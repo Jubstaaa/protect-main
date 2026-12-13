@@ -40,6 +40,7 @@ describe('format', () => {
 
     test('an unchanged ruleset says so and a missing check is named', () => {
         const unchanged = result({ action: 'unchanged', missing: ['check'] })
+
         expect(format(unchanged, true)).toBe('app: ruleset unchanged [check]')
         expect(report([unchanged], true)).toEqual([
             'app: ruleset unchanged [check]',
@@ -70,6 +71,7 @@ describe('format', () => {
             missing: ['check'],
             private: true,
         })
+
         expect(report([unchanged], true)).toEqual([
             '1 private repository: ruleset unchanged',
             '1 private repository: missing-required-check violations',
@@ -161,6 +163,7 @@ describe('report', () => {
             [result({ private: true, repo: 'top-secret' })],
             true
         ).join('\n')
+
         expect(lines).not.toContain('top-secret')
     })
 })
@@ -219,6 +222,7 @@ describe('report findings', () => {
             ],
             true
         )
+
         expect(lines).toContain('1 private repository: metadata violations')
         expect(lines).toContain('1 private repository: merged branches deleted')
         expect(lines.join('\n')).not.toMatch(/secret|top-secret/)
@@ -251,6 +255,7 @@ describe('unavailable security features', () => {
             [result({ unavailable: ['secret_scanning'] })],
             true
         )
+
         expect(lines).toContain('app: unavailable: secret_scanning')
     })
 
@@ -259,6 +264,7 @@ describe('unavailable security features', () => {
             [result({ private: true, unavailable: ['secret_scanning'] })],
             true
         )
+
         expect(lines).toContain('1 private repository: features unavailable')
         expect(lines.join('\n')).not.toContain('app')
     })

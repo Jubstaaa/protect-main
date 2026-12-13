@@ -68,8 +68,10 @@ function names(raw: string): string[] {
 
 function wholeNumber(label: string, raw: string, fallback: string): number {
     const value = Number(raw || fallback)
+
     if (!Number.isInteger(value) || value < 0) {
         throw new Error(`${label} must be a whole number, got "${raw}"`)
     }
+
     return value
 }

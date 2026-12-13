@@ -14,11 +14,13 @@ export function readInputs(): Inputs {
     const token = core.getInput('token', { required: true })
     const owner =
         core.getInput('owner') || (process.env.GITHUB_REPOSITORY_OWNER ?? '')
+
     if (!owner) {
         throw new Error(
             'owner is required when the action runs outside a repository'
         )
     }
+
     return {
         ...resolveOptions({
             actionsHardening: core.getBooleanInput('actions-hardening'),

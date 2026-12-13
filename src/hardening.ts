@@ -23,11 +23,18 @@ export type SecurityFeature =
 export function actionsPatch(current: ActionsState): ActionsPatch {
     const patch: ActionsPatch = {}
 
-    if (!current.enabled) patch.actions_enabled = true
-    if (!current.sha_pinning_required) patch.sha_pinning_required = true
+    if (!current.enabled) {
+        patch.actions_enabled = true
+    }
+
+    if (!current.sha_pinning_required) {
+        patch.sha_pinning_required = true
+    }
+
     if (current.default_workflow_permissions !== 'read') {
         patch.default_workflow_permissions = 'read'
     }
+
     if (current.can_approve_pull_request_reviews) {
         patch.can_approve_pull_request_reviews = false
     }
@@ -44,8 +51,14 @@ export function securityDrift(
 ): SecurityFeature[] {
     const drift: SecurityFeature[] = []
 
-    if (!vulnerabilityAlerts) drift.push('vulnerability_alerts')
-    if (!current.secret_scanning) drift.push('secret_scanning')
+    if (!vulnerabilityAlerts) {
+        drift.push('vulnerability_alerts')
+    }
+
+    if (!current.secret_scanning) {
+        drift.push('secret_scanning')
+    }
+
     if (!current.secret_scanning_push_protection) {
         drift.push('secret_scanning_push_protection')
     }

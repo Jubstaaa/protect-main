@@ -35,12 +35,14 @@ const { positionals, values } = parseArgs({
 })
 
 const token = process.env.GITHUB_TOKEN ?? ''
+
 if (!token) {
     console.error('set GITHUB_TOKEN to a token with administration: write')
     process.exit(1)
 }
 
 const owner = values.owner ?? process.env.GITHUB_REPOSITORY_OWNER ?? ''
+
 if (!owner) {
     console.error('pass --owner, or set GITHUB_REPOSITORY_OWNER')
     process.exit(1)
@@ -81,8 +83,14 @@ const results = await run(
     })
 )
 
-for (const line of report(results, apply)) console.log(line)
-if (results.some(result => result.error !== undefined)) process.exitCode = 1
+for (const line of report(results, apply)) {
+    console.log(line)
+}
+
+if (results.some(result => result.error !== undefined)) {
+    process.exitCode = 1
+}
+
 if (
     values['no-fail-on-metadata'] !== true &&
     results.some(

@@ -2,6 +2,7 @@ import type { Result } from './protect.js'
 
 export function format(result: Result, apply: boolean): string {
     const name = result.private ? 'a private repository' : result.repo
+
     if (result.error !== undefined) {
         return `${name}: ${redact(failureOf(result), result)}`
     }
@@ -19,6 +20,7 @@ export function report(results: Result[], apply: boolean): string[] {
         const count = hidden.filter(
             result => result.error === undefined && result.action === action
         ).length
+
         if (count > 0) {
             lines.push(`${plural(count)}: ${verb(action, apply)}`)
         }
@@ -27,11 +29,17 @@ export function report(results: Result[], apply: boolean): string[] {
     lines.push(...hiddenFindings(hidden, apply))
 
     const failures = new Map<string, number>()
+
     for (const result of hidden) {
-        if (result.error === undefined) continue
+        if (result.error === undefined) {
+            continue
+        }
+
         const message = redact(failureOf(result), result)
+
         failures.set(message, (failures.get(message) ?? 0) + 1)
     }
+
     for (const [message, count] of failures) {
         lines.push(`${plural(count)}: ${message}`)
     }
@@ -53,36 +61,46 @@ function checksOf(result: Result): string {
 }
 
 function details(result: Result, apply: boolean): string[] {
-    if (result.error !== undefined) return []
+    if (result.error !== undefined) {
+        return []
+    }
+
     const lines: string[] = []
 
     if (result.tags !== undefined && result.tags !== 'unchanged') {
         lines.push(`${result.repo}: tag ruleset ${verb(result.tags, apply)}`)
     }
+
     if (result.settings.length > 0) {
         lines.push(
             `${result.repo}: ${apply ? 'updated' : 'would update'} settings [${result.settings.join(', ')}]`
         )
     }
+
     for (const name of result.missing) {
         lines.push(`${result.repo}: missing-required-check: ${name}`)
     }
+
     for (const feature of result.unavailable) {
         lines.push(`${result.repo}: unavailable: ${feature}`)
     }
+
     for (const violation of result.violations) {
         lines.push(`${result.repo}: metadata: ${violation}`)
     }
+
     for (const branch of result.branches) {
         lines.push(
             `${result.repo}: ${apply ? 'deleted' : 'would delete'} branch: ${branch}`
         )
     }
+
     for (const name of result.removed) {
         lines.push(
             `${result.repo}: ${apply ? 'removed' : 'would remove'} ruleset: ${name}`
         )
     }
+
     for (const branch of result.unmerged) {
         lines.push(`${result.repo}: unmerged branch: ${branch}`)
     }
@@ -144,15 +162,25 @@ function plural(count: number): string {
 }
 
 function redact(message: string, result: Result): string {
-    if (!result.private) return message
+    if (!result.private) {
+        return message
+    }
 
     return message.replaceAll(result.repo, '<redacted>')
 }
 
 function verb(action: Result['action'], apply: boolean): string {
-    if (action === 'error') return 'failed'
-    if (action === 'unchanged') return 'ruleset unchanged'
-    if (!apply) return `would ${action}`
+    if (action === 'error') {
+        return 'failed'
+    }
+
+    if (action === 'unchanged') {
+        return 'ruleset unchanged'
+    }
+
+    if (!apply) {
+        return `would ${action}`
+    }
 
     return action === 'create' ? 'created' : 'updated'
 }

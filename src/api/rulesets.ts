@@ -11,7 +11,10 @@ export function rulesetsApi(
             const { data } = await octokit.request('GET /apps/{app_slug}', {
                 app_slug: slug,
             })
-            if (!data) throw new Error(`GitHub App ${slug} not found`)
+
+            if (!data) {
+                throw new Error(`GitHub App ${slug} not found`)
+            }
 
             return data.id
         },

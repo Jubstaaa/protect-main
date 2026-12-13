@@ -16,8 +16,10 @@ export function branchesApi(
 
                 return data.ahead_by
             } catch (error) {
-                if (!(error instanceof RequestError) || error.status !== 404)
+                if (!(error instanceof RequestError) || error.status !== 404) {
                     throw error
+                }
+
                 const commits = await octokit.paginate(
                     octokit.repos.listCommits,
                     { owner, per_page: 100, repo, sha: head }
