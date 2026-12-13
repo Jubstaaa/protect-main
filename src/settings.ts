@@ -75,19 +75,26 @@ export function metadataViolations(
         if (!description.endsWith('.')) {
             violations.push('description does not end with a period')
         }
+
         if (description.length > maxDescription) {
             violations.push(
                 `description is ${String(description.length)} characters, over ${String(maxDescription)}`
             )
         }
+
         if (/\p{Extended_Pictographic}/u.test(description)) {
             violations.push('description contains an emoji')
         }
+
         if (/[–—]/.test(description)) {
             violations.push('description contains an em or en dash')
         }
     }
-    if (settings.homepage.trim() === '') violations.push('homepage is empty')
+
+    if (settings.homepage.trim() === '') {
+        violations.push('homepage is empty')
+    }
+
     if (settings.topics.length < minTopics) {
         violations.push(
             `${String(settings.topics.length)} topics, fewer than ${String(minTopics)}`
@@ -103,11 +110,13 @@ export function parseMergeMethods(value: string): MergeMethod[] {
 
     for (const name of names.length > 0 ? names : ['squash']) {
         const method = methods.find(known => known === name)
+
         if (method === undefined) {
             throw new Error(
                 `merge-methods must name squash, merge or rebase, got "${name}"`
             )
         }
+
         chosen.add(method)
     }
 
@@ -124,24 +133,31 @@ export function settingsPatch(
     if (standard.deleteBranchOnMerge && !current.delete_branch_on_merge) {
         patch.delete_branch_on_merge = true
     }
+
     const wanted = {
         allow_merge_commit: standard.mergeMethods.includes('merge'),
         allow_rebase_merge: standard.mergeMethods.includes('rebase'),
         allow_squash_merge: squash,
     }
+
     if (current.allow_merge_commit !== wanted.allow_merge_commit) {
         patch.allow_merge_commit = wanted.allow_merge_commit
     }
+
     if (current.allow_rebase_merge !== wanted.allow_rebase_merge) {
         patch.allow_rebase_merge = wanted.allow_rebase_merge
     }
+
     if (current.allow_squash_merge !== wanted.allow_squash_merge) {
         patch.allow_squash_merge = wanted.allow_squash_merge
     }
+
     Object.assign(patch, featurePatch(current, standard))
+
     if (squash && current.squash_merge_commit_title !== 'PR_TITLE') {
         patch.squash_merge_commit_title = 'PR_TITLE'
     }
+
     if (squash && current.squash_merge_commit_message !== 'PR_BODY') {
         patch.squash_merge_commit_message = 'PR_BODY'
     }
@@ -158,7 +174,9 @@ function featurePatch(
     > = {}
 
     for (const { enforce, key, wanted } of featureRules) {
-        if (standard[enforce] && current[key] !== wanted) patch[key] = wanted
+        if (standard[enforce] && current[key] !== wanted) {
+            patch[key] = wanted
+        }
     }
 
     return patch

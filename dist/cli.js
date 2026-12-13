@@ -1400,8 +1400,9 @@ function branchesApi(octokit, owner2) {
         );
         return data.ahead_by;
       } catch (error) {
-        if (!(error instanceof RequestError) || error.status !== 404)
+        if (!(error instanceof RequestError) || error.status !== 404) {
           throw error;
+        }
         const commits = await octokit.paginate(
           octokit.repos.listCommits,
           { owner: owner2, per_page: 100, repo, sha: head }
@@ -5834,7 +5835,9 @@ function pullsApi(octokit, owner2) {
         const latest = data.find(
           (pull) => state === "open" || pull.merged_at !== null
         );
-        if (latest) heads.push(latest.head.sha);
+        if (latest) {
+          heads.push(latest.head.sha);
+        }
       }
       return heads;
     }
@@ -5847,7 +5850,9 @@ function reposApi(octokit, owner2) {
     ownRepos: async () => {
       const repos = await installationRepos(octokit).catch(
         async (error) => {
-          if (!isNotInstallationToken(error)) throw error;
+          if (!isNotInstallationToken(error)) {
+            throw error;
+          }
           return await octokit.paginate(
             octokit.repos.listForAuthenticatedUser,
             { affiliation: "owner", per_page: 100 }
@@ -5894,7 +5899,9 @@ async function installationRepos(octokit) {
   });
 }
 function isNotInstallationToken(error) {
-  if (typeof error !== "object" || error === null) return false;
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
   const { message, status } = error;
   return (status === 401 || status === 403) && typeof message === "string" && /installation/i.test(message);
 }
@@ -5924,7 +5931,9 @@ function rulesetsApi(octokit, owner2) {
       const { data } = await octokit.request("GET /apps/{app_slug}", {
         app_slug: slug
       });
-      if (!data) throw new Error(`GitHub App ${slug} not found`);
+      if (!data) {
+        throw new Error(`GitHub App ${slug} not found`);
+      }
       return data.id;
     },
     deleteRuleset: async (repo, id) => {
@@ -6000,7 +6009,9 @@ function metadataViolations(settings, minTopics) {
       violations.push("description contains an em or en dash");
     }
   }
-  if (settings.homepage.trim() === "") violations.push("homepage is empty");
+  if (settings.homepage.trim() === "") {
+    violations.push("homepage is empty");
+  }
   if (settings.topics.length < minTopics) {
     violations.push(
       `${String(settings.topics.length)} topics, fewer than ${String(minTopics)}`
@@ -6054,7 +6065,9 @@ function settingsPatch(current, standard) {
 function featurePatch(current, standard) {
   const patch = {};
   for (const { enforce: enforce2, key, wanted } of featureRules) {
-    if (standard[enforce2] && current[key] !== wanted) patch[key] = wanted;
+    if (standard[enforce2] && current[key] !== wanted) {
+      patch[key] = wanted;
+    }
   }
   return patch;
 }
@@ -6105,9 +6118,13 @@ function wholeNumber(label, raw, fallback) {
 async function cleanBranches(api, repo, defaultBranch, apply2) {
   const cleanup = { removed: [], unmerged: [] };
   for (const branch of await api.branches(repo)) {
-    if (branch.name === defaultBranch || branch.protected) continue;
+    if (branch.name === defaultBranch || branch.protected) {
+      continue;
+    }
     const pulls = await api.branchPulls(repo, branch.name);
-    if (pulls.some((pull) => pull.open)) continue;
+    if (pulls.some((pull) => pull.open)) {
+      continue;
+    }
     const latest = pulls[0];
     let removable = latest?.headSha === branch.sha;
     if (!removable) {
@@ -6117,8 +6134,12 @@ async function cleanBranches(api, repo, defaultBranch, apply2) {
       }
       removable = ahead === 0 && latest !== void 0;
     }
-    if (!removable) continue;
-    if (apply2) await api.deleteBranch(repo, branch.name);
+    if (!removable) {
+      continue;
+    }
+    if (apply2) {
+      await api.deleteBranch(repo, branch.name);
+    }
     cleanup.removed.push(branch.name);
   }
   return cleanup;
@@ -6127,8 +6148,12 @@ async function cleanBranches(api, repo, defaultBranch, apply2) {
 // src/hardening.ts
 function actionsPatch(current) {
   const patch = {};
-  if (!current.enabled) patch.actions_enabled = true;
-  if (!current.sha_pinning_required) patch.sha_pinning_required = true;
+  if (!current.enabled) {
+    patch.actions_enabled = true;
+  }
+  if (!current.sha_pinning_required) {
+    patch.sha_pinning_required = true;
+  }
   if (current.default_workflow_permissions !== "read") {
     patch.default_workflow_permissions = "read";
   }
@@ -6139,8 +6164,12 @@ function actionsPatch(current) {
 }
 function securityDrift(current, vulnerabilityAlerts) {
   const drift = [];
-  if (!vulnerabilityAlerts) drift.push("vulnerability_alerts");
-  if (!current.secret_scanning) drift.push("secret_scanning");
+  if (!vulnerabilityAlerts) {
+    drift.push("vulnerability_alerts");
+  }
+  if (!current.secret_scanning) {
+    drift.push("secret_scanning");
+  }
   if (!current.secret_scanning_push_protection) {
     drift.push("secret_scanning_push_protection");
   }
@@ -6218,7 +6247,9 @@ function matches(current, wanted, exact = false) {
     );
   }
   if (typeof wanted === "object" && wanted !== null) {
-    if (typeof current !== "object" || current === null) return false;
+    if (typeof current !== "object" || current === null) {
+      return false;
+    }
     const have = current;
     if (exact && Object.keys(have).length !== Object.keys(wanted).length) {
       return false;
@@ -6290,7 +6321,9 @@ async function protect(api, repo, isPrivate, options, defaultBranch, releaseAppI
       tags
     };
   } catch (error) {
-    if (statusOf(error) !== 422) throw error;
+    if (statusOf(error) !== 422) {
+      throw error;
+    }
     return {
       ...base,
       action,
@@ -6318,8 +6351,9 @@ async function run(api, options) {
         releaseAppId
       );
       if (options.apply) {
-        if (protectedRepo.action !== "unchanged")
+        if (protectedRepo.action !== "unchanged") {
           applied.push("ruleset");
+        }
         if (protectedRepo.tags && protectedRepo.tags !== "unchanged") {
           applied.push("tag ruleset");
         }
@@ -6378,7 +6412,9 @@ async function enforce(api, result, current, options, applied) {
   };
 }
 async function enforceActions(api, repo, options) {
-  if (!options.actionsHardening) return [];
+  if (!options.actionsHardening) {
+    return [];
+  }
   const current = await api.actions(repo);
   const patch = actionsPatch(current);
   const changed = Object.keys(patch);
@@ -6388,7 +6424,9 @@ async function enforceActions(api, repo, options) {
   return changed;
 }
 async function enforceSecurity(api, repo, current, options) {
-  if (!options.securityFeatures) return { changed: [], unavailable: [] };
+  if (!options.securityFeatures) {
+    return { changed: [], unavailable: [] };
+  }
   const drift = securityDrift(current, await api.vulnerabilityAlerts(repo));
   const unavailable = options.apply ? await api.enableSecurity(repo, drift) : [];
   return {
@@ -6397,7 +6435,9 @@ async function enforceSecurity(api, repo, current, options) {
   };
 }
 async function reportedChecks(api, repo, defaultBranch, required) {
-  if (required.length === 0) return /* @__PURE__ */ new Set();
+  if (required.length === 0) {
+    return /* @__PURE__ */ new Set();
+  }
   const shas = [
     ...await api.branchHeads(repo, defaultBranch),
     ...await api.latestPullHeads(repo)
@@ -6411,7 +6451,9 @@ async function retire(api, repo, existing, options, tagsInPlace) {
     (rule) => options.removeRulesets.includes(rule.name) && !managed.has(rule.name) && (tagsInPlace || rule.target !== "tag")
   );
   if (options.apply) {
-    for (const rule of retired) await api.deleteRuleset(repo, rule.id);
+    for (const rule of retired) {
+      await api.deleteRuleset(repo, rule.id);
+    }
   }
   return retired.map((rule) => rule.name);
 }
@@ -6423,7 +6465,9 @@ async function sync(api, repo, existing, body, apply2) {
   if (found && matches(await api.ruleset(repo, found.id), body)) {
     return "unchanged";
   }
-  if (apply2) await api.write(repo, body, found?.id);
+  if (apply2) {
+    await api.write(repo, body, found?.id);
+  }
   return found ? "update" : "create";
 }
 
@@ -6451,7 +6495,9 @@ function report(results2, apply2) {
   lines.push(...hiddenFindings(hidden, apply2));
   const failures = /* @__PURE__ */ new Map();
   for (const result of hidden) {
-    if (result.error === void 0) continue;
+    if (result.error === void 0) {
+      continue;
+    }
     const message = redact(failureOf(result), result);
     failures.set(message, (failures.get(message) ?? 0) + 1);
   }
@@ -6464,7 +6510,9 @@ function checksOf(result) {
   return result.checks.join(", ") || "no required checks";
 }
 function details(result, apply2) {
-  if (result.error !== void 0) return [];
+  if (result.error !== void 0) {
+    return [];
+  }
   const lines = [];
   if (result.tags !== void 0 && result.tags !== "unchanged") {
     lines.push(`${result.repo}: tag ruleset ${verb(result.tags, apply2)}`);
@@ -6541,13 +6589,21 @@ function plural(count) {
   return `${String(count)} private ${count === 1 ? "repository" : "repositories"}`;
 }
 function redact(message, result) {
-  if (!result.private) return message;
+  if (!result.private) {
+    return message;
+  }
   return message.replaceAll(result.repo, "<redacted>");
 }
 function verb(action, apply2) {
-  if (action === "error") return "failed";
-  if (action === "unchanged") return "ruleset unchanged";
-  if (!apply2) return `would ${action}`;
+  if (action === "error") {
+    return "failed";
+  }
+  if (action === "unchanged") {
+    return "ruleset unchanged";
+  }
+  if (!apply2) {
+    return `would ${action}`;
+  }
   return action === "create" ? "created" : "updated";
 }
 
@@ -6623,8 +6679,12 @@ var results = await run(
     strictChecks: values["strict-checks"] === true
   })
 );
-for (const line of report(results, apply)) console.log(line);
-if (results.some((result) => result.error !== void 0)) process.exitCode = 1;
+for (const line of report(results, apply)) {
+  console.log(line);
+}
+if (results.some((result) => result.error !== void 0)) {
+  process.exitCode = 1;
+}
 if (values["no-fail-on-metadata"] !== true && results.some(
   (result) => result.violations.length > 0 || result.missing.length > 0
 )) {

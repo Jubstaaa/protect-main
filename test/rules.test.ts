@@ -10,6 +10,7 @@ describe('buildRuleset', () => {
             requirePullRequest: false,
             strictChecks: false,
         })
+
         expect(
             ruleset.rules.map(rule => (rule as { type: string }).type)
         ).toEqual(['deletion', 'non_fast_forward'])
@@ -26,6 +27,7 @@ describe('buildRuleset', () => {
         const rule = ruleset.rules.find(
             entry => (entry as { type: string }).type === 'pull_request'
         ) as { parameters: { required_approving_review_count: number } }
+
         expect(rule.parameters.required_approving_review_count).toBe(0)
     })
 
@@ -45,6 +47,7 @@ describe('buildRuleset', () => {
                 strict_required_status_checks_policy: boolean
             }
         }
+
         expect(rule.parameters.required_status_checks).toEqual([
             { context: 'check' },
             { context: 'image' },
@@ -59,6 +62,7 @@ describe('buildRuleset', () => {
             requirePullRequest: false,
             strictChecks: true,
         })
+
         expect(JSON.stringify(ruleset.rules)).toContain(
             '"strict_required_status_checks_policy":true'
         )
@@ -71,6 +75,7 @@ describe('buildRuleset', () => {
             requirePullRequest: true,
             strictChecks: true,
         })
+
         expect(JSON.stringify(ruleset.rules)).not.toContain(
             'required_status_checks'
         )

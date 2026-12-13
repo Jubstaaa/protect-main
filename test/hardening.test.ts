@@ -63,6 +63,7 @@ describe('repository features', () => {
             disableProjects: false,
             disableWiki: false,
         }
+
         expect(settingsPatch({ ...compliant, ...drifted }, off)).toEqual({})
     })
 
@@ -70,6 +71,7 @@ describe('repository features', () => {
         const state = { repos: ['app'], settings: { app: drifted } }
         const applied = fakeApi(state)
         const [result] = await run(applied.api, options)
+
         expect([...(result?.settings ?? [])].sort()).toEqual([
             'allow_auto_merge',
             'allow_update_branch',
@@ -81,6 +83,7 @@ describe('repository features', () => {
 
         const dry = fakeApi(state)
         const [preview] = await run(dry.api, { ...options, apply: false })
+
         expect(preview?.settings).toHaveLength(5)
         expect(dry.updated).toHaveLength(0)
     })
@@ -114,6 +117,7 @@ describe('security features', () => {
             settings: { app: { secret_scanning_push_protection: false } },
         })
         const [result] = await run(api, options)
+
         expect(secured).toEqual([
             {
                 features: [
@@ -136,6 +140,7 @@ describe('security features', () => {
             repos: ['app'],
         })
         const [result] = await run(api, { ...options, apply: false })
+
         expect(result?.settings).toEqual(['vulnerability_alerts'])
         expect(secured).toHaveLength(0)
     })
@@ -155,6 +160,7 @@ describe('security features', () => {
             },
         })
         const [app, other] = await run(api, options)
+
         expect(app?.error).toBeUndefined()
         expect(app?.unavailable).toEqual([
             'secret_scanning',
@@ -175,6 +181,7 @@ describe('security features', () => {
             ...options,
             securityFeatures: false,
         })
+
         expect(result?.settings).toEqual([])
         expect(secured).toHaveLength(0)
     })
@@ -213,6 +220,7 @@ describe('actions hardening', () => {
             repos: ['app'],
         })
         const [result] = await run(api, options)
+
         expect(result?.settings).toEqual(['default_workflow_permissions'])
         expect(hardened[0]?.patch).toEqual({
             default_workflow_permissions: 'read',
@@ -226,6 +234,7 @@ describe('actions hardening', () => {
             repos: ['app'],
         })
         const [result] = await run(api, { ...options, apply: false })
+
         expect(result?.settings).toEqual(['can_approve_pull_request_reviews'])
         expect(hardened).toHaveLength(0)
     })
@@ -239,6 +248,7 @@ describe('actions hardening', () => {
             ...options,
             actionsHardening: false,
         })
+
         expect(result?.settings).toEqual([])
         expect(hardened).toHaveLength(0)
     })

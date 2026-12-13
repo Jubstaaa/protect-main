@@ -32,6 +32,7 @@ const raw = (overrides: Partial<RawOptions> = {}): RawOptions => ({
 describe('resolveOptions', () => {
     it('fills the documented defaults from empty strings', () => {
         const options = resolveOptions(raw())
+
         expect(options).toMatchObject({
             mergeMethods: ['squash'],
             minTopics: 3,

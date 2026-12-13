@@ -83,6 +83,7 @@ export async function protect(
         }),
         options.apply
     )
+
     if (releaseAppId === undefined) {
         return {
             ...base,
@@ -102,6 +103,7 @@ export async function protect(
             }),
             options.apply
         )
+
         return {
             ...base,
             action,
@@ -109,7 +111,10 @@ export async function protect(
             tags,
         }
     } catch (error) {
-        if (statusOf(error) !== 422) throw error
+        if (statusOf(error) !== 422) {
+            throw error
+        }
+
         return {
             ...base,
             action,
@@ -133,6 +138,7 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
 
     for (const { name, private: isPrivate } of repos) {
         const applied: string[] = []
+
         try {
             const current = await api.settings(name)
             const protectedRepo = await protect(
@@ -143,16 +149,21 @@ export async function run(api: Api, options: Options): Promise<Result[]> {
                 current.default_branch,
                 releaseAppId
             )
+
             if (options.apply) {
-                if (protectedRepo.action !== 'unchanged')
+                if (protectedRepo.action !== 'unchanged') {
                     applied.push('ruleset')
+                }
+
                 if (protectedRepo.tags && protectedRepo.tags !== 'unchanged') {
                     applied.push('tag ruleset')
                 }
+
                 if (protectedRepo.removed.length > 0) {
                     applied.push('removed rulesets')
                 }
             }
+
             results.push(
                 await enforce(api, protectedRepo, current, options, applied)
             )
@@ -194,8 +205,10 @@ async function enforce(
     }
 
     const security = await enforceSecurity(api, result.repo, current, options)
+
     applied.push(...security.changed)
     const actions = await enforceActions(api, result.repo, options)
+
     applied.push(...actions)
     changed.push(...security.changed, ...actions)
 
@@ -225,7 +238,10 @@ async function enforceActions(
     repo: string,
     options: Options
 ): Promise<string[]> {
-    if (!options.actionsHardening) return []
+    if (!options.actionsHardening) {
+        return []
+    }
+
     const current = await api.actions(repo)
     const patch = actionsPatch(current)
     const changed = Object.keys(patch)
@@ -243,7 +259,10 @@ async function enforceSecurity(
     current: RepoSettings,
     options: Options
 ): Promise<{ changed: string[]; unavailable: string[] }> {
-    if (!options.securityFeatures) return { changed: [], unavailable: [] }
+    if (!options.securityFeatures) {
+        return { changed: [], unavailable: [] }
+    }
+
     const drift = securityDrift(current, await api.vulnerabilityAlerts(repo))
     const unavailable = options.apply
         ? await api.enableSecurity(repo, drift)
@@ -261,7 +280,10 @@ async function reportedChecks(
     defaultBranch: string,
     required: string[]
 ): Promise<Set<string>> {
-    if (required.length === 0) return new Set()
+    if (required.length === 0) {
+        return new Set()
+    }
+
     const shas = [
         ...(await api.branchHeads(repo, defaultBranch)),
         ...(await api.latestPullHeads(repo)),
@@ -285,8 +307,11 @@ async function retire(
             !managed.has(rule.name) &&
             (tagsInPlace || rule.target !== 'tag')
     )
+
     if (options.apply) {
-        for (const rule of retired) await api.deleteRuleset(repo, rule.id)
+        for (const rule of retired) {
+            await api.deleteRuleset(repo, rule.id)
+        }
     }
 
     return retired.map(rule => rule.name)
@@ -306,10 +331,14 @@ async function sync(
     apply: boolean
 ): Promise<Sync> {
     const found = existing.find(rule => rule.name === body.name)
+
     if (found && matches(await api.ruleset(repo, found.id), body)) {
         return 'unchanged'
     }
-    if (apply) await api.write(repo, body, found?.id)
+
+    if (apply) {
+        await api.write(repo, body, found?.id)
+    }
 
     return found ? 'update' : 'create'
 }

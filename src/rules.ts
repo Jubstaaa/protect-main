@@ -109,16 +109,23 @@ export function matches(
             )
         )
     }
+
     if (typeof wanted === 'object' && wanted !== null) {
-        if (typeof current !== 'object' || current === null) return false
+        if (typeof current !== 'object' || current === null) {
+            return false
+        }
+
         const have = current as Record<string, unknown>
+
         if (exact && Object.keys(have).length !== Object.keys(wanted).length) {
             return false
         }
+
         return Object.entries(wanted).every(([key, value]) =>
             matches(have[key], value, exact || key === 'parameters')
         )
     }
+
     return current === wanted
 }
 

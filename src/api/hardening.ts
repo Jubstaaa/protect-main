@@ -48,6 +48,7 @@ export function hardeningApi(
                     ) {
                         throw error
                     }
+
                     unavailable.push(feature)
                 }
             }
@@ -74,6 +75,7 @@ export function hardeningApi(
                     }
                 )
             }
+
             if (
                 patch.default_workflow_permissions !== undefined ||
                 patch.can_approve_pull_request_reviews !== undefined
@@ -102,6 +104,7 @@ export function hardeningApi(
                 if (error instanceof RequestError && error.status === 404) {
                     return false
                 }
+
                 throw error
             }
         },

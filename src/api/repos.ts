@@ -18,7 +18,10 @@ export function reposApi(
         ownRepos: async () => {
             const repos = await installationRepos(octokit).catch(
                 async (error: unknown) => {
-                    if (!isNotInstallationToken(error)) throw error
+                    if (!isNotInstallationToken(error)) {
+                        throw error
+                    }
+
                     return await octokit.paginate(
                         octokit.repos.listForAuthenticatedUser,
                         { affiliation: 'owner', per_page: 100 }
@@ -59,8 +62,10 @@ export function reposApi(
         },
         visibility: async names => {
             const refs: RepoRef[] = []
+
             for (const name of names) {
                 const { data } = await octokit.repos.get({ owner, repo: name })
+
                 refs.push({ name, private: data.private })
             }
 
@@ -76,8 +81,12 @@ async function installationRepos(octokit: Client): Promise<RepoListing[]> {
 }
 
 function isNotInstallationToken(error: unknown): boolean {
-    if (typeof error !== 'object' || error === null) return false
+    if (typeof error !== 'object' || error === null) {
+        return false
+    }
+
     const { message, status } = error as { message?: unknown; status?: unknown }
+
     return (
         (status === 401 || status === 403) &&
         typeof message === 'string' &&

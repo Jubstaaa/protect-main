@@ -24,6 +24,7 @@ export function pullsApi(
                 repo,
             })
             const names: string[] = []
+
             for (const run of data.workflow_runs) {
                 const { data: listed } =
                     await octokit.actions.listJobsForWorkflowRun({
@@ -32,6 +33,7 @@ export function pullsApi(
                         repo,
                         run_id: run.id,
                     })
+
                 names.push(
                     ...listed.jobs
                         .filter(job => job.conclusion !== 'skipped')
@@ -43,6 +45,7 @@ export function pullsApi(
         },
         latestPullHeads: async repo => {
             const heads: string[] = []
+
             for (const state of ['open', 'closed'] as const) {
                 const { data } = await octokit.pulls.list({
                     direction: 'desc',
@@ -55,7 +58,10 @@ export function pullsApi(
                 const latest = data.find(
                     pull => state === 'open' || pull.merged_at !== null
                 )
-                if (latest) heads.push(latest.head.sha)
+
+                if (latest) {
+                    heads.push(latest.head.sha)
+                }
             }
 
             return heads

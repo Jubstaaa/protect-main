@@ -14,7 +14,9 @@ const stubFetch = (handler: (url: string) => Promise<Response> | Response) => {
             handler(String(input instanceof Request ? input.url : input))
         )
     )
+
     vi.stubGlobal('fetch', fetchMock)
+
     return fetchMock
 }
 
@@ -31,6 +33,7 @@ describe('createApi ahead', () => {
         )
 
         const api = createApi('token', 'me')
+
         expect(await api.ahead('app', 'main', 'feature')).toBe(3)
     })
 
@@ -38,6 +41,7 @@ describe('createApi ahead', () => {
         stubFetch(() => reply(500, { message: 'boom' }))
 
         const api = createApi('token', 'me')
+
         await expect(api.ahead('app', 'main', 'feature')).rejects.toThrow(
             'boom'
         )
@@ -60,6 +64,7 @@ describe('createApi check verification', () => {
         )
 
         const api = createApi('token', 'me')
+
         expect(await api.checkRuns('app', 'abc')).toEqual([
             'check / gate',
             'check',
@@ -68,8 +73,10 @@ describe('createApi check verification', () => {
 
     it('reads the branch head from its latest workflow run without the commits API', async () => {
         const calls: string[] = []
+
         stubFetch(url => {
             calls.push(url)
+
             return reply(200, {
                 total_count: 1,
                 workflow_runs: [{ head_sha: 'abc', id: 5 }],
@@ -77,8 +84,10 @@ describe('createApi check verification', () => {
         })
 
         const api = createApi('token', 'me')
+
         expect(await api.branchHeads('app', 'main')).toEqual(['abc'])
         const url = calls[0] ?? ''
+
         expect(url).toContain('/actions/runs')
         expect(url).toContain('branch=main')
     })
@@ -87,13 +96,16 @@ describe('createApi check verification', () => {
         stubFetch(() => reply(200, { total_count: 0, workflow_runs: [] }))
 
         const api = createApi('token', 'me')
+
         expect(await api.branchHeads('app', 'main')).toEqual([])
     })
 
     it('takes the latest open and the latest merged pull request heads', async () => {
         const calls: string[] = []
+
         stubFetch(url => {
             calls.push(url)
+
             return url.includes('state=open')
                 ? reply(200, [{ head: { sha: 'o1' }, merged_at: null }])
                 : reply(200, [
@@ -103,6 +115,7 @@ describe('createApi check verification', () => {
         })
 
         const api = createApi('token', 'me')
+
         expect(await api.latestPullHeads('app')).toEqual(['o1', 'm1'])
         expect(calls.some(url => url.includes('/commits'))).toBe(false)
     })
@@ -124,6 +137,7 @@ describe('createApi hardening', () => {
         )
 
         const api = createApi('token', 'me')
+
         expect(await api.actions('app')).toEqual({
             allowed_actions: 'selected',
             can_approve_pull_request_reviews: true,
@@ -136,6 +150,7 @@ describe('createApi hardening', () => {
     it('puts the existing allowed actions back with the pinning requirement', async () => {
         const fetchMock = stubFetch(() => new Response(null, { status: 204 }))
         const api = createApi('token', 'me')
+
         await api.updateActions(
             'app',
             { sha_pinning_required: true },
@@ -151,6 +166,7 @@ describe('createApi hardening', () => {
             unknown,
             { body: string },
         ]
+
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(JSON.parse(init[1].body)).toEqual({
             allowed_actions: 'selected',
@@ -161,6 +177,7 @@ describe('createApi hardening', () => {
 
     it('sends the patch values for the workflow permissions', async () => {
         const fetchMock = stubFetch(() => new Response(null, { status: 204 }))
+
         await createApi('token', 'me').updateActions(
             'app',
             {
@@ -179,6 +196,7 @@ describe('createApi hardening', () => {
             unknown,
             { body: string },
         ]
+
         expect(JSON.parse(init[1].body)).toEqual({
             can_approve_pull_request_reviews: false,
             default_workflow_permissions: 'read',
@@ -206,15 +224,19 @@ describe('createApi hardening', () => {
 
     it('reports a feature answered with 403 or 422 as unavailable and goes on', async () => {
         const calls: string[] = []
+
         stubFetch(url => {
             calls.push(url)
+
             if (url.endsWith('/vulnerability-alerts')) {
                 return new Response(null, { status: 204 })
             }
+
             return reply(422, { message: 'Secret scanning is not available' })
         })
 
         const api = createApi('token', 'me')
+
         expect(
             await api.enableSecurity('app', [
                 'vulnerability_alerts',
@@ -262,6 +284,7 @@ describe('createApi ownRepos', () => {
         )
 
         const api = createApi('token', 'me')
+
         expect(await api.ownRepos()).toEqual([{ name: 'app', private: false }])
     })
 
@@ -273,6 +296,7 @@ describe('createApi ownRepos', () => {
         )
 
         const api = createApi('token', 'me')
+
         await expect(api.ownRepos()).rejects.toThrow('boom')
         expect(
             fetchMock.mock.calls.some(([input]) =>
@@ -289,6 +313,7 @@ describe('createApi rulesets', () => {
         stubFetch(() => reply(200, { id: 42, slug: 'release-app' }))
 
         const api = createApi('token', 'me')
+
         expect(await api.appId('release-app')).toBe(42)
     })
 })
